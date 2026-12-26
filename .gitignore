@@ -78,3 +78,6 @@ crashlytics-build.properties
 # Lives under Resources, so it would otherwise ship inside the player.
 /[Aa]ssets/Resources/PerformanceTestRunInfo.json*
 /[Aa]ssets/Resources/PerformanceTestRunSettings.json*
+
+# Left behind by web builds
+/Data/
