@@ -1,0 +1,4 @@
+<linker>
+  <!-- Buttons in the scene and Invoke call methods by name, which stripping can't see. -->
+  <assembly fullname="Assembly-CSharp" preserve="all"/>
+</linker>

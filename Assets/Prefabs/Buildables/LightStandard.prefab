@@ -133,6 +133,7 @@ GameObject:
   - component: {fileID: 8591161744783716398}
   - component: {fileID: 2865776790500286444}
   - component: {fileID: 852852482198659780}
+  - component: {fileID: 7686790344663478303}
   m_Layer: 0
   m_Name: Light
   m_TagString: Untagged
@@ -212,6 +213,18 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &7686790344663478303
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2094153338621077020}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eb4d17c6dbfcadd4892b7ec3ebf34675, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StillPart
 --- !u!1 &4647062341641417504
 GameObject:
   m_ObjectHideFlags: 0
@@ -285,7 +298,7 @@ Light:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5313100489370990301}
   m_Enabled: 1
-  serializedVersion: 12
+  serializedVersion: 13
   m_Type: 0
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_Intensity: 40
@@ -337,7 +350,7 @@ Light:
   m_UseBoundingSphereOverride: 0
   m_UseViewFrustumForShadowCasterCull: 1
   m_ForceVisible: 0
-  m_ShadowRadius: 0
+  m_ShapeRadius: 0
   m_ShadowAngle: 0
   m_LightUnit: 1
   m_LuxAtDistance: 1
@@ -382,6 +395,7 @@ GameObject:
   - component: {fileID: 8657226669272030860}
   - component: {fileID: 500133134517072035}
   - component: {fileID: 4799997648637868431}
+  - component: {fileID: 6473270246008440504}
   m_Layer: 0
   m_Name: Body
   m_TagString: Untagged
@@ -461,3 +475,15 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!114 &6473270246008440504
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6241751465616715541}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eb4d17c6dbfcadd4892b7ec3ebf34675, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StillPart
