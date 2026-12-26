@@ -18,7 +18,7 @@ My final-year project, made alone in Unity in 2026. It scored 90 out of 100 and 
 
 ## Code to start with
 
-- [How a passenger picks a ticket machine](Assets/Scripts/Managers/PassengerManager.cs#L2164-L2195) in `PassengerManager.cs`
+- [How a passenger picks a ticket machine](Assets/Scripts/Managers/PassengerManager.cs#L2213-L2244) in `PassengerManager.cs`
 - [How the map rebuilds without the crowd in the way](Assets/Scripts/NavMeshManager.cs#L42-L65) in `NavMeshManager.cs`
 - [How a janitor gets the nearest job nobody has taken](Assets/Scripts/Coordinators/JanitorCoordinator.cs#L38-L65) in `JanitorCoordinator.cs`
 
@@ -28,6 +28,6 @@ Progression, money and staff call each other in a loop, so none of the three can
 
 ## Opening it
 
-Unity 6 (6000.3.8f1). The scene is `Assets/Scenes/MainStation.unity`. [Docs/webgl-itch-deployment.md](Docs/webgl-itch-deployment.md) covers the web build.
+Unity 6 (6000.6.7f1). The scene is `Assets/Scenes/MainStation.unity`. This is the `web` branch, the version that plays on [my site](https://oliverneal.dev/cyber-station.html): made for fingers as well as a mouse, and less than half the size. The build is `WebBuild.Run` in `Assets/Editor`. The original is on `main`.
 
 Made by [Oliver Neal](https://oliverneal.dev).
