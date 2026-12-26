@@ -8,6 +8,8 @@ public class DropShadow : MonoBehaviour
     public float raycastStartOffset = 1.0f;
 
     private Transform parentTransform;
+    private Vector3 lookedFrom = Vector3.positiveInfinity;
+    private float floorHeight;
 
     void Start()
     {
@@ -16,18 +18,20 @@ public class DropShadow : MonoBehaviour
 
     void LateUpdate()
     {
-        if (parentTransform == null) return;
+        if (parentTransform == null || !parentTransform.hasChanged) return;
+        parentTransform.hasChanged = false;
 
-        Vector3 rayOrigin = parentTransform.position + (Vector3.up * raycastStartOffset);
+        Vector3 at = parentTransform.position;
 
-        if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, maxDistance, groundLayer))
+        // The floor is flat, so it only has to be found again once they've walked a little way.
+        if ((at - lookedFrom).sqrMagnitude > 1f)
         {
-            transform.position = hit.point + (Vector3.up * floorOffset);
-            transform.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
+            lookedFrom = at;
+            floorHeight = Physics.Raycast(at + (Vector3.up * raycastStartOffset), Vector3.down, out RaycastHit hit, maxDistance, groundLayer)
+                ? hit.point.y + floorOffset
+                : -1000f;
         }
-        else
-        {
-            transform.position = Vector3.down * 1000f;
-        }
+
+        transform.SetPositionAndRotation(new Vector3(at.x, floorHeight, at.z), Quaternion.identity);
     }
 }

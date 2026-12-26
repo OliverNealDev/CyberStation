@@ -5,7 +5,6 @@ using System.Globalization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 public class UIController : MonoBehaviour
@@ -85,6 +84,8 @@ public class UIController : MonoBehaviour
     void Start()
     {
         ConfigureEventSystemDragThreshold();
+        gameObject.AddComponent<Layout>().Begin(this, buildController);
+        gameObject.AddComponent<Guide>().Begin(this, buildController);
         CloseAllPanels();
         CloseTrainSelectionPopup();
 
@@ -115,7 +116,7 @@ public class UIController : MonoBehaviour
         EconomyManager.OnMoneyChanged += OnMoneyChanged;
         EconomyManager.OnIncomePerMinuteChanged += OnIncomePerMinuteChanged;
         EconomyManager.OnExpenseRecorded += OnExpenseRecorded;
-        ProgressionManager.OnProgressionChanged += RefreshTopBarButtonVisibility;
+        ProgressionManager.OnLevelChanged += RefreshTopBarButtonVisibility;
         TrainManager.OnTrainAssignmentsChanged += RefreshTopBarButtonVisibility;
         ExpansionManager.OnExpansionBuilt += RefreshTopBarButtonVisibility;
     }
@@ -130,33 +131,56 @@ public class UIController : MonoBehaviour
         EconomyManager.OnMoneyChanged -= OnMoneyChanged;
         EconomyManager.OnIncomePerMinuteChanged -= OnIncomePerMinuteChanged;
         EconomyManager.OnExpenseRecorded -= OnExpenseRecorded;
-        ProgressionManager.OnProgressionChanged -= RefreshTopBarButtonVisibility;
+        ProgressionManager.OnLevelChanged -= RefreshTopBarButtonVisibility;
         TrainManager.OnTrainAssignmentsChanged -= RefreshTopBarButtonVisibility;
         ExpansionManager.OnExpansionBuilt -= RefreshTopBarButtonVisibility;
     }
 
     void Update()
     {
-        if (Keyboard.current != null && Keyboard.current.yKey.wasPressedThisFrame)
+        if (Input.GetKeyDown(KeyCode.Y))
         {
             ToggleUiVisibility();
         }
 
-        if (isUiHidden || Keyboard.current == null || !Keyboard.current.escapeKey.wasPressedThisFrame)
+        // Escape steps back out of whatever is open. With nothing left to leave, it leaves the game, as it does everywhere else on the page.
+        if (Input.GetKeyDown(KeyCode.Escape) && !Back())
         {
-            return;
+            SaveManager.SaveStation();
+            Web.Say("close", "");
+        }
+    }
+
+    /// Leaves the innermost thing that's open. False when there's nothing to leave.
+    public bool Back()
+    {
+        if (isUiHidden)
+        {
+            SetUiHidden(false);
+            return true;
         }
 
-        if (trainSelectionPopup != null && trainSelectionPopup.activeSelf)
+        if (trainSelectionPopup != null && trainSelectionPopup.activeInHierarchy)
         {
             CloseTrainSelectionPopup();
-            return;
+            return true;
         }
 
-        if (currentActivePanel != null)
+        if (currentActivePanel != null || buildController != null && buildController.IsAnyBuildModeActive)
         {
             CloseAllPanels();
+            return true;
         }
+
+        return false;
+    }
+
+    /// Something was chosen by finger: the panel gets out of the way and leaves the choice in hand.
+    public void StartPlacing()
+    {
+        if (buildPanel) buildPanel.SetActive(false);
+        currentActivePanel = null;
+        Layout.Instance.Arrange();
     }
 
     void LateUpdate()
@@ -297,6 +321,8 @@ public class UIController : MonoBehaviour
         {
             buildController.ExitBuildModes();
         }
+
+        Layout.Instance.Arrange();
     }
 
     private void OnBuildMenuClicked()
@@ -314,8 +340,11 @@ public class UIController : MonoBehaviour
 
             if (buildController != null) 
             {
-                buildController.ResumeBuildMode();
+                if (Web.Touch) buildController.ExitBuildModes();
+                else buildController.ResumeBuildMode();
             }
+
+            Layout.Instance.Arrange();
         }
     }
 
@@ -326,6 +355,7 @@ public class UIController : MonoBehaviour
     private bool HasCameraBlockingMenuOpen()
     {
         return IsPanelOpen(trainSelectionPopup) ||
+               (Web.Touch && IsPanelOpen(buildPanel)) ||
                IsPanelOpen(settingsPanel) ||
                IsPanelOpen(trainPanel) ||
                IsPanelOpen(staffPanel) ||
@@ -342,13 +372,13 @@ public class UIController : MonoBehaviour
 
     private void RefreshTopBarButtonVisibility()
     {
-        SetButtonVisible(cameraSwitchButton, false);
         SetButtonVisible(trainMenuButton, HasUnlockedTrains(), trainPanel);
         SetButtonVisible(buildMenuButton, HasUnlockedBuildItems(), buildPanel);
         SetButtonVisible(staffMenuButton, HasUnlockedStaff(), staffPanel);
         SetButtonVisible(expansionMenuButton, HasUnlockedExpansions(), expansionPanel);
         SetButtonVisible(platformMenuButton, HasPlatformMenuFunctionality(), platformPanel);
         SetButtonVisible(progressionMenuButton, true, progressionPanel);
+        Layout.Instance?.Arrange();
     }
 
     private void SetButtonVisible(Button button, bool isVisible, GameObject linkedPanel = null)
@@ -480,6 +510,7 @@ public class UIController : MonoBehaviour
     public void OpenTrainSelectionPopup()
     {
         if (trainSelectionPopup) trainSelectionPopup.SetActive(true);
+        Layout.Instance.Arrange();
     }
 
     public void CloseTrainSelectionPopup()
@@ -591,23 +622,25 @@ public class UIController : MonoBehaviour
     {
         if (billContainer != null) return;
 
-        RectTransform moneyRect = moneyText != null ? moneyText.rectTransform : null;
-        RectTransform parentRect = moneyRect != null && moneyRect.parent is RectTransform
-            ? (RectTransform)moneyRect.parent
-            : transform as RectTransform;
-
-        if (parentRect == null) return;
-
         GameObject containerObject = new GameObject("BillFeed", typeof(RectTransform));
         billContainer = containerObject.GetComponent<RectTransform>();
-        billContainer.SetParent(parentRect, false);
-        billContainer.anchorMin = moneyRect != null ? moneyRect.anchorMin : new Vector2(0.5f, 1f);
-        billContainer.anchorMax = moneyRect != null ? moneyRect.anchorMax : new Vector2(0.5f, 1f);
-        billContainer.pivot = new Vector2(0.5f, 1f);
+        billContainer.SetParent(moneyText.transform.parent, false);
+        PlaceBills(billSpot);
+    }
 
-        Vector2 basePosition = moneyRect != null ? moneyRect.anchoredPosition : new Vector2(0f, -40f);
-        billContainer.anchoredPosition = basePosition + new Vector2(0f, -42f);
+    private Vector2 billSpot;
+
+    /// Under the money, from its top middle.
+    public void PlaceBills(Vector2 spot)
+    {
+        billSpot = spot;
+        if (billContainer == null) return;
+
+        billContainer.anchorMin = billContainer.anchorMax = new Vector2(0f, 1f);
+        billContainer.pivot = new Vector2(0.5f, 1f);
+        billContainer.anchoredPosition = spot;
         billContainer.sizeDelta = new Vector2(360f, 400f);
+        billContainer.localScale = Vector3.one * 0.62f;
     }
 
     private void ConfigureBillVisuals(BillEntry entry, int amount, Sprite icon)
@@ -645,8 +678,8 @@ public class UIController : MonoBehaviour
         }
 
         EventSystem.current.pixelDragThreshold = Mathf.Max(
-            EventSystem.current.pixelDragThreshold,
-            uiDragThresholdPixels);
+            uiDragThresholdPixels,
+            Mathf.RoundToInt(10f * Web.Px));
     }
 
     private IEnumerator BillLifecycle(BillEntry entry)
@@ -746,77 +779,11 @@ public static class UIRuntimeListUtility
         }
     }
 
+    /// What's in a list has changed.
     public static void RefreshLayout(Transform container)
     {
-        RectTransform current = container as RectTransform;
-        if (current == null)
-        {
-            return;
-        }
-
-        Canvas.ForceUpdateCanvases();
-        RectTransform root = current;
-        ResizeToPreferredSize(current);
-
-        while (current != null)
-        {
-            LayoutRebuilder.ForceRebuildLayoutImmediate(current);
-            current = current.parent as RectTransform;
-        }
-
-        ExpandHeightToVisibleChildBounds(root);
-        current = root;
-        while (current != null)
-        {
-            LayoutRebuilder.ForceRebuildLayoutImmediate(current);
-            current = current.parent as RectTransform;
-        }
-
-        Canvas.ForceUpdateCanvases();
-    }
-
-    private static void ResizeToPreferredSize(RectTransform target)
-    {
-        if (target == null || target.GetComponent<LayoutGroup>() == null)
-        {
-            return;
-        }
-
-        LayoutRebuilder.ForceRebuildLayoutImmediate(target);
-
-        float preferredWidth = LayoutUtility.GetPreferredWidth(target);
-        float preferredHeight = LayoutUtility.GetPreferredHeight(target);
-        Vector2 sizeDelta = target.sizeDelta;
-
-        if (target.anchorMin.x == target.anchorMax.x && preferredWidth > 0f)
-        {
-            sizeDelta.x = preferredWidth;
-        }
-
-        if (target.anchorMin.y == target.anchorMax.y)
-        {
-            sizeDelta.y = Mathf.Max(0f, preferredHeight);
-        }
-
-        target.sizeDelta = sizeDelta;
-    }
-
-    private static void ExpandHeightToVisibleChildBounds(RectTransform target)
-    {
-        if (target == null || target.childCount == 0 || target.anchorMin.y != target.anchorMax.y)
-        {
-            return;
-        }
-
-        Bounds visibleBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(target, target);
-        float overflowBelow = target.rect.yMin - visibleBounds.min.y;
-        if (overflowBelow <= 0.01f || target.pivot.y <= 0.01f)
-        {
-            return;
-        }
-
-        Vector2 sizeDelta = target.sizeDelta;
-        sizeDelta.y += Mathf.Ceil(overflowBelow / target.pivot.y);
-        target.sizeDelta = sizeDelta;
+        if (container == null) return;
+        SoundEffectController.Hook(container);
+        if (Layout.Instance != null) Layout.Instance.Arrange();
     }
 }

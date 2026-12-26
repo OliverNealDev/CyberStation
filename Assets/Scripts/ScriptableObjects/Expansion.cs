@@ -15,15 +15,8 @@ public class Expansion : ScriptableObject
     [Header("Economy")]
     public int upfrontCost = 100;
 
-    [System.NonSerialized] private Sprite runtimeIcon;
+    /// What it looks like in the menus.
+    public Sprite picture;
 
-    public Sprite GetIcon()
-    {
-        if (runtimeIcon == null)
-        {
-            runtimeIcon = PrefabIconRenderer.GetIcon(expansionPrefab, icon, PrefabIconView.BuildablesAndStaff);
-        }
-
-        return runtimeIcon;
-    }
+    public Sprite GetIcon() => picture != null ? picture : icon;
 }

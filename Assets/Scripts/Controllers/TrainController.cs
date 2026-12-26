@@ -3,9 +3,6 @@ using UnityEngine;
 
 public class TrainController : MonoBehaviour, IPreviewInitializable
 {
-    private static readonly int BaseColorPropertyId = Shader.PropertyToID("_BaseColor");
-    private static readonly int ColorPropertyId = Shader.PropertyToID("_Color");
-
     public Train trainData;
     public TrainService trainService;
     public Transform trainStopPoint;
@@ -46,10 +43,14 @@ public class TrainController : MonoBehaviour, IPreviewInitializable
         if (trainStopPoint != null)
         {
             transform.rotation = trainStopPoint.rotation;
+
+            // One that starts part of the way in is already slowing down.
+            currentSpeed = Mathf.Min(currentSpeed, Mathf.Sqrt(2f * deceleration * Vector3.Distance(transform.position, trainStopPoint.position)));
         }
 
         InitializeRuntimeVisuals();
         trainDoors = GetComponentsInChildren<TrainDoorController>();
+        Together.Pass(this);
     }
 
     private void InitializeRuntimeVisuals()
@@ -130,6 +131,11 @@ public class TrainController : MonoBehaviour, IPreviewInitializable
         }
     }
 
+    /// How far it still has to come, or a little way off if it has already been.
+    public float DistanceToGo => currentState == trainStates.Approaching && trainStopPoint != null
+        ? Vector3.Distance(transform.position, trainStopPoint.position)
+        : 60f;
+
     public bool IsAtStation()
     {
         return currentState == trainStates.Stationary;
@@ -203,15 +209,7 @@ public class TrainController : MonoBehaviour, IPreviewInitializable
         List<MeshRenderer> renderersToColor = CollectChangeableMeshRenderers();
         foreach (MeshRenderer renderer in renderersToColor)
         {
-            if (renderer == null)
-            {
-                continue;
-            }
-
-            foreach (Material material in renderer.materials)
-            {
-                ApplyColor(material, trainData.trainColor);
-            }
+            Paint.All(renderer, trainData.trainColor);
         }
     }
 
@@ -243,24 +241,6 @@ public class TrainController : MonoBehaviour, IPreviewInitializable
             {
                 targetList.Add(renderer);
             }
-        }
-    }
-
-    private void ApplyColor(Material material, Color color)
-    {
-        if (material == null)
-        {
-            return;
-        }
-
-        if (material.HasProperty(BaseColorPropertyId))
-        {
-            material.SetColor(BaseColorPropertyId, color);
-        }
-
-        if (material.HasProperty(ColorPropertyId))
-        {
-            material.SetColor(ColorPropertyId, color);
         }
     }
 }

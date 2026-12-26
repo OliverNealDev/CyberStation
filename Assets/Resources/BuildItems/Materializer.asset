@@ -20,3 +20,4 @@ MonoBehaviour:
   cost: 300
   size: {x: 4, y: 4}
   decorationStrength: 0
+  picture: {fileID: 21300000, guid: da41359e81e91a6ec8def7306e0b5734, type: 3}

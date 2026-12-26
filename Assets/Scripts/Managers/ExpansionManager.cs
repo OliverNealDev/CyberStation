@@ -100,7 +100,10 @@ public class ExpansionManager : MonoBehaviour
         if (expansion.expansionPrefab != null)
         {
             Instantiate(expansion.expansionPrefab, levelParent);
-            NavMeshManager.Instance?.BuildNavMesh();
+            if (awardProgression)
+            {
+                NavMeshManager.Instance?.BuildNavMesh();
+            }
         }
 
         if (awardProgression && ProgressionManager.Instance != null)

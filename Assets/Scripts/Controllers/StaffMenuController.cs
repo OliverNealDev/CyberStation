@@ -29,14 +29,14 @@ public class StaffMenuController : MonoBehaviour
     void OnEnable()
     {
         UIController.OnDetailsViewUpdate += CheckButtonInteractabilities;
-        ProgressionManager.OnProgressionChanged += LoadItems;
+        ProgressionManager.OnLevelChanged += LoadItems;
         LoadItems();
     }
     
     void OnDisable()
     {
         UIController.OnDetailsViewUpdate -= CheckButtonInteractabilities;
-        ProgressionManager.OnProgressionChanged -= LoadItems;
+        ProgressionManager.OnLevelChanged -= LoadItems;
     }
 
     public void LoadItems()
@@ -61,9 +61,11 @@ public class StaffMenuController : MonoBehaviour
             }
 
             CreateButton(staffMember);
+            if (selectedStaff == null) selectedStaff = staffMember;
         }
 
         UIRuntimeListUtility.RefreshLayout(contentContainer);
+        if (selectedStaff != null) UpdateDetailView(selectedStaff);
     }
 
     private void CreateButton(StaffMember data)
@@ -106,7 +108,7 @@ public class StaffMenuController : MonoBehaviour
     public void OnHireStaffButtonClicked()
     {
         bool hasMaterializer = PassengerManager.Instance != null && PassengerManager.Instance.HasMaterializer();
-        if (hasMaterializer && EconomyManager.Instance.money >= selectedStaff.hiringCost)
+        if (selectedStaff != null && hasMaterializer && EconomyManager.Instance.money >= selectedStaff.hiringCost)
         {
             EconomyManager.Instance.SpendMoney(selectedStaff.hiringCost);
             
@@ -144,7 +146,7 @@ public class StaffMenuController : MonoBehaviour
 
     public void OnFireStaffButtonClicked()
     {
-        if (StaffManager.Instance.GetHiredStaffAmount(selectedStaff) > 0)
+        if (selectedStaff != null && StaffManager.Instance.GetHiredStaffAmount(selectedStaff) > 0)
         {
             StaffManager.Instance.FireStaffMember(selectedStaff);
             LoadItems();

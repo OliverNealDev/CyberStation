@@ -23,6 +23,7 @@ public class StaffManager : MonoBehaviour
         }
 
         AddStaff(staff, true, true);
+        SaveManager.Changed();
     }
 
     public bool RestoreHiredStaff(StaffMember staffType, Vector3 position, Quaternion rotation)
@@ -79,6 +80,7 @@ public class StaffManager : MonoBehaviour
                 Staff staffToFire = hiredStaff[i];
                 hiredStaff.RemoveAt(i);
                 Destroy(staffToFire.gameObject);
+                SaveManager.Changed();
                 break;
             }
         }
@@ -92,6 +94,7 @@ public class StaffManager : MonoBehaviour
         }
 
         hiredStaff.Add(staff);
+        Together.Join(staff);
 
         if (playSound)
         {

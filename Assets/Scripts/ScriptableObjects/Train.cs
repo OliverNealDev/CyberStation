@@ -40,27 +40,8 @@ public class Train : ScriptableObject
     public int upfrontCost = 100;
     public int costPerMinute = 10;
 
-    [System.NonSerialized] private Sprite runtimeIcon;
+    /// What it looks like in the menus.
+    public Sprite picture;
 
-    public Sprite GetIcon()
-    {
-        if (runtimeIcon == null)
-        {
-            runtimeIcon = PrefabIconRenderer.GetIcon(
-                trainPrefab,
-                icon,
-                PrefabIconView.TrainFront,
-                GetInstanceID().ToString(),
-                previewInstance =>
-                {
-                    TrainController controller = previewInstance.GetComponent<TrainController>();
-                    if (controller != null)
-                    {
-                        controller.trainData = this;
-                    }
-                });
-        }
-
-        return runtimeIcon;
-    }
+    public Sprite GetIcon() => picture != null ? picture : icon;
 }

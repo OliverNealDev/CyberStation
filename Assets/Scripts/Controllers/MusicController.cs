@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 public class MusicController : MonoBehaviour
@@ -42,7 +43,7 @@ public class MusicController : MonoBehaviour
         loopSource.playOnAwake = false;
 
         ApplyVolume(Volume);
-        PlayMusic();
+        StartCoroutine(PlayMusic());
     }
 
     private void OnDestroy()
@@ -53,15 +54,25 @@ public class MusicController : MonoBehaviour
         }
     }
 
-    public void PlayMusic()
+    private IEnumerator PlayMusic()
     {
-        double dspTime = AudioSettings.dspTime;
-        double introDuration = (double)introClip.samples / introClip.frequency;
+        // A browser is silent until the first press, and the first part mustn't have gone by unheard.
+        while (Web.Waiting || introClip.loadState == AudioDataLoadState.Loading)
+        {
+            yield return null;
+        }
 
-        introSource.PlayScheduled(dspTime + 0.1f);
-        loopSource.PlayScheduled(dspTime + 0.1f + introDuration);
+        introSource.Play();
+        float left = introClip.length;
+        while (left > 0.02f)
+        {
+            yield return null;
+            if (!AudioListener.pause) left -= Mathf.Min(Time.unscaledDeltaTime, 0.25f);
+        }
+
+        loopSource.Play();
     }
-    
+
     public void StopMusic()
     {
         introSource.Stop();

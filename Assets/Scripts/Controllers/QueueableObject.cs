@@ -89,12 +89,12 @@ public abstract class QueuableObject : MonoBehaviour
         }
         else
         {
-            int side = Mathf.Abs(person.GetInstanceID()) % 4;
+            int side = Mathf.Abs(person.GetHashCode()) % 4;
             int depth = 0;
             
             for (int i = 0; i < index; i++)
             {
-                if (Mathf.Abs(PeopleOnWay[i].GetInstanceID()) % 4 == side)
+                if (Mathf.Abs(PeopleOnWay[i].GetHashCode()) % 4 == side)
                 {
                     depth++;
                 }

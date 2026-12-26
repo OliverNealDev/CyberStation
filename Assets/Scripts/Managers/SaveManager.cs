@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.IO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -10,8 +9,8 @@ using System.Runtime.InteropServices;
 
 public class SaveManager : MonoBehaviour
 {
-    private const string SaveFileName = "savegame.json";
-    private const float AutoSaveIntervalSeconds = 60f;
+    private const float AutoSaveIntervalSeconds = 15f;
+    private const float SaveAfterChangeSeconds = 0.25f;
 
     private static SaveManager instance;
 
@@ -31,27 +30,44 @@ public class SaveManager : MonoBehaviour
     private bool hasAttemptedInitialLoad;
     private bool isApplyingSave;
 
-    private string SaveFilePath => Path.Combine(Application.persistentDataPath, SaveFileName);
+    private readonly Dictionary<string, GameObject> litterByName = new Dictionary<string, GameObject>();
+    private float saveAt = -1f;
+
+    /// The station is there, from the save or as a new player finds it.
+    public static bool IsStationReady { get; private set; }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
-    [DllImport("__Internal")]
-    private static extern void CyberStationSyncFileSystem();
+    [DllImport("__Internal")] private static extern string CyberStationRead();
+    [DllImport("__Internal")] private static extern void CyberStationWrite(string text);
+    [DllImport("__Internal")] private static extern void CyberStationWatch();
+#else
+    private const string SaveKey = "Save";
+    private static string CyberStationRead() => PlayerPrefs.GetString(SaveKey, "");
+    private static void CyberStationWrite(string text) { PlayerPrefs.SetString(SaveKey, text); PlayerPrefs.Save(); }
+    private static void CyberStationWatch() { }
 #endif
 
-    // On the web a write only reaches IndexedDB once the filesystem is flushed, so every
-    // path that touches the save file has to call this or the save is lost on tab close.
-    private static void FlushSaveFileSystem()
+    /// Something worth keeping has happened. It's saved a moment later, so a few changes at once are written once.
+    public static void Changed()
     {
-#if UNITY_WEBGL && !UNITY_EDITOR
-        try
+        if (instance != null && instance.saveAt < 0f)
         {
-            CyberStationSyncFileSystem();
+            instance.saveAt = Time.unscaledTime + SaveAfterChangeSeconds;
         }
-        catch (Exception exception)
+    }
+
+    public static void SaveStation()
+    {
+        if (instance != null) instance.SaveNow();
+    }
+
+    private void Update()
+    {
+        if (saveAt >= 0f && Time.unscaledTime >= saveAt)
         {
-            Debug.LogError($"SaveManager failed to flush the web filesystem: {exception}");
+            saveAt = -1f;
+            SaveNow();
         }
-#endif
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -88,15 +104,22 @@ public class SaveManager : MonoBehaviour
     private void OnEnable()
     {
         SceneManager.sceneLoaded += HandleSceneLoaded;
+        TrainManager.OnTrainAssignmentsChanged += Changed;
+        ExpansionManager.OnExpansionBuilt += Changed;
+        Web.Held += SaveNow;
     }
 
     private void OnDisable()
     {
         SceneManager.sceneLoaded -= HandleSceneLoaded;
+        TrainManager.OnTrainAssignmentsChanged -= Changed;
+        ExpansionManager.OnExpansionBuilt -= Changed;
+        Web.Held -= SaveNow;
     }
 
     private void Start()
     {
+        CyberStationWatch();
         StartCoroutine(AutoSaveRoutine());
     }
 
@@ -122,33 +145,12 @@ public class SaveManager : MonoBehaviour
         hasAttemptedInitialLoad = true;
         initialLoadRoutine = null;
 
-        if (!File.Exists(SaveFilePath))
-        {
-            Debug.Log($"SaveManager found no save file at {SaveFilePath}.");
-            yield break;
-        }
-
-        GameSaveData saveData;
-        try
-        {
-            string json = File.ReadAllText(SaveFilePath);
-            if (string.IsNullOrWhiteSpace(json))
-            {
-                Debug.LogWarning("SaveManager found an empty save file and skipped loading.");
-                yield break;
-            }
-
-            saveData = JsonUtility.FromJson<GameSaveData>(json);
-        }
-        catch (Exception exception)
-        {
-            Debug.LogError($"SaveManager failed to read save file '{SaveFilePath}': {exception}");
-            yield break;
-        }
-
+        // A new player starts on a small station that already runs. It was bought with the money the game always started with,
+        // and everything in it can be sold back for what it cost.
+        GameSaveData saveData = Parse(CyberStationRead()) ?? Parse(Resources.Load<TextAsset>("Opening")?.text);
         if (saveData == null)
         {
-            Debug.LogWarning("SaveManager could not deserialize the save file.");
+            IsStationReady = true;
             yield break;
         }
 
@@ -157,6 +159,12 @@ public class SaveManager : MonoBehaviour
         ApplyCoreState(saveData);
         RestoreExpansions(saveData);
         RestorePlacedBuildables(saveData);
+        if (saveData.zoom > 0f && OrthographicCameraController.Instance != null)
+        {
+            OrthographicCameraController.Instance.View = new Vector4(saveData.viewX, saveData.viewZ, saveData.viewTurn, saveData.zoom);
+        }
+
+        Guide.Learnt = saveData.learnt;
 
         yield return null;
 
@@ -170,9 +178,77 @@ public class SaveManager : MonoBehaviour
         yield return null;
 
         RestoreStaffState(saveData);
+        RestoreLitter(saveData);
+        RestoreCrowd(saveData);
 
         isApplyingSave = false;
-        Debug.Log($"SaveManager loaded save data from {SaveFilePath}.");
+        saveAt = -1f;
+        Floor.Cut();
+        IsStationReady = true;
+    }
+
+    private static GameSaveData Parse(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonUtility.FromJson<GameSaveData>(json);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogError($"SaveManager couldn't read the save: {exception.Message}");
+            return null;
+        }
+    }
+
+    private void RestoreCrowd(GameSaveData saveData)
+    {
+        if (saveData.crowd == null) return;
+
+        foreach (PersonSaveData person in saveData.crowd)
+        {
+            PassengerManager.Instance.RestorePassenger(TrainManager.Instance.GetServiceByTrain(ResolveTrain(person.trainId)), person);
+        }
+    }
+
+    private void RestoreLitter(GameSaveData saveData)
+    {
+        if (saveData.litter == null) return;
+
+        CacheLitter();
+        foreach (LitterSaveData piece in saveData.litter)
+        {
+            if (litterByName.TryGetValue(piece.kind, out GameObject prefab))
+            {
+                Instantiate(prefab, piece.position, Quaternion.Euler(0f, piece.turn, 0f));
+            }
+        }
+    }
+
+    /// Litter comes from the machines that sell it.
+    private void CacheLitter()
+    {
+        if (litterByName.Count > 0) return;
+
+        CacheBuildables();
+        foreach (ObjectBuildable buildable in buildablesById.Values)
+        {
+            if (buildable.prefab == null || !buildable.prefab.TryGetComponent(out StationFacility facility)) continue;
+
+            foreach (GameObject prefab in facility.potentialLitterPrefabs)
+            {
+                if (prefab != null) litterByName[prefab.name] = prefab;
+            }
+
+            if (facility is HydratingObeliskController obelisk && obelisk.puddleLitterPrefab != null)
+            {
+                litterByName[obelisk.puddleLitterPrefab.name] = obelisk.puddleLitterPrefab;
+            }
+        }
     }
 
     private IEnumerator AutoSaveRoutine()
@@ -206,6 +282,7 @@ public class SaveManager : MonoBehaviour
         SaveNow();
     }
 
+    [UnityEngine.Scripting.Preserve]
     public void SaveNow()
     {
         if (!CanSaveOrLoad())
@@ -213,24 +290,14 @@ public class SaveManager : MonoBehaviour
             return;
         }
 
-        try
-        {
-            Directory.CreateDirectory(Application.persistentDataPath);
-            string json = JsonUtility.ToJson(CaptureCurrentState(), true);
-            File.WriteAllText(SaveFilePath, json);
-            FlushSaveFileSystem();
-        }
-        catch (Exception exception)
-        {
-            Debug.LogError($"SaveManager failed to write save file '{SaveFilePath}': {exception}");
-        }
+        CyberStationWrite(JsonUtility.ToJson(CaptureCurrentState()));
     }
 
     public static void ResetSaveDataAndRestartScene()
     {
         if (instance == null)
         {
-            DeleteSaveFile(Path.Combine(Application.persistentDataPath, SaveFileName));
+            CyberStationWrite("");
             ReloadActiveScene();
             return;
         }
@@ -249,25 +316,10 @@ public class SaveManager : MonoBehaviour
         isApplyingSave = false;
         hasAttemptedInitialLoad = false;
 
-        DeleteSaveFile(SaveFilePath);
+        saveAt = -1f;
+        IsStationReady = false;
+        CyberStationWrite("");
         ReloadActiveScene();
-    }
-
-    private static void DeleteSaveFile(string saveFilePath)
-    {
-        try
-        {
-            if (File.Exists(saveFilePath))
-            {
-                File.Delete(saveFilePath);
-                FlushSaveFileSystem();
-                Debug.Log($"SaveManager deleted save data at {saveFilePath}.");
-            }
-        }
-        catch (Exception exception)
-        {
-            Debug.LogError($"SaveManager failed to delete save file '{saveFilePath}': {exception}");
-        }
     }
 
     private static void ReloadActiveScene()
@@ -332,6 +384,11 @@ public class SaveManager : MonoBehaviour
             }
 
             ExpansionManager.Instance.RestoreBuiltExpansion(expansion);
+        }
+
+        if (saveData.builtExpansionIds.Count > 0)
+        {
+            NavMeshManager.Instance?.BuildNavMesh();
         }
     }
 
@@ -451,6 +508,13 @@ public class SaveManager : MonoBehaviour
 
             TrainManager.Instance.AssignTrainToPlatformSlot(train, platform, assignmentData.slotIndex);
         }
+
+        if (saveData.platforms == null) return;
+
+        foreach (PlatformSaveData saved in saveData.platforms)
+        {
+            TrainManager.Instance.GetPlatformByNumber(saved.platformNumber)?.Restore(saved.timer, saved.nextSlot, saved.slotOnTrack, saved.distance);
+        }
     }
 
     private void RestoreStaffState(GameSaveData saveData)
@@ -484,8 +548,34 @@ public class SaveManager : MonoBehaviour
         GameSaveData saveData = new GameSaveData
         {
             money = EconomyManager.Instance.money,
-            currentXp = ProgressionManager.Instance.CurrentXp
+            currentXp = ProgressionManager.Instance.CurrentXp,
+            learnt = Guide.Learnt
         };
+
+        if (OrthographicCameraController.Instance != null)
+        {
+            Vector4 view = OrthographicCameraController.Instance.View;
+            saveData.viewX = view.x;
+            saveData.viewZ = view.y;
+            saveData.viewTurn = Mathf.Repeat(view.z, 360f);
+            saveData.zoom = view.w;
+        }
+
+        PassengerManager.Instance.CaptureCrowd(saveData.crowd);
+
+        if (JanitorCoordinator.Instance != null)
+        {
+            foreach (Litter piece in JanitorCoordinator.Instance.allLitter)
+            {
+                if (piece == null) continue;
+                saveData.litter.Add(new LitterSaveData
+                {
+                    kind = piece.name.Replace("(Clone)", ""),
+                    position = piece.transform.position,
+                    turn = piece.transform.eulerAngles.y
+                });
+            }
+        }
 
         for (int i = 0; i < ExpansionManager.Instance.builtExpansions.Count; i++)
         {
@@ -539,6 +629,20 @@ public class SaveManager : MonoBehaviour
 
             AddTrainAssignment(saveData.trainAssignments, platform.trainInSlot1, platform.platformNumber, 1);
             AddTrainAssignment(saveData.trainAssignments, platform.trainInSlot2, platform.platformNumber, 2);
+
+            PlatformSaveData saved = new PlatformSaveData
+            {
+                platformNumber = platform.platformNumber,
+                timer = platform.SpawnTimer,
+                nextSlot = platform.NextSlot
+            };
+            foreach (TrainService service in TrainManager.Instance.activeTrainServices)
+            {
+                if (service.assignedPlatform != platform || service.physicalTrainInstance == null) continue;
+                saved.slotOnTrack = service.trainData == platform.trainInSlot2 ? 2 : 1;
+                saved.distance = service.physicalTrainInstance.DistanceToGo;
+            }
+            saveData.platforms.Add(saved);
         }
 
         for (int i = 0; i < StaffManager.Instance.hiredStaff.Count; i++)
@@ -705,6 +809,29 @@ public class SaveManager : MonoBehaviour
         public List<string> unlockedTrainIds = new List<string>();
         public List<TrainAssignmentSaveData> trainAssignments = new List<TrainAssignmentSaveData>();
         public List<StaffSaveData> hiredStaff = new List<StaffSaveData>();
+        public List<PlatformSaveData> platforms = new List<PlatformSaveData>();
+        public List<PersonSaveData> crowd = new List<PersonSaveData>();
+        public List<LitterSaveData> litter = new List<LitterSaveData>();
+        public float viewX, viewZ, viewTurn, zoom;
+        public int learnt;
+    }
+
+    [Serializable]
+    private class PlatformSaveData
+    {
+        public int platformNumber;
+        public float timer;
+        public int nextSlot;
+        public int slotOnTrack;
+        public float distance;
+    }
+
+    [Serializable]
+    private class LitterSaveData
+    {
+        public string kind;
+        public Vector3 position;
+        public float turn;
     }
 
     [Serializable]
@@ -735,4 +862,12 @@ public class SaveManager : MonoBehaviour
         public Vector3 position;
         public float rotationY;
     }
+}
+
+[Serializable]
+public class PersonSaveData
+{
+    public string trainId;
+    public float x, z, turn;
+    public bool onPlatform, hasTicket, evader, hunger, thirst, energy, hygiene;
 }

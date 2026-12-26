@@ -19,3 +19,4 @@ MonoBehaviour:
   icon: {fileID: 21300000, guid: 55c3d1de4826da947bb6f70e08f554d3, type: 3}
   expansionPrefab: {fileID: 6684467630834783088, guid: 3fdd1f28053fa1c40b9548ad41b6ee61, type: 3}
   upfrontCost: 1000
+  picture: {fileID: 21300000, guid: dc9e79d30adfa2646b6a76b37f8cea2b, type: 3}

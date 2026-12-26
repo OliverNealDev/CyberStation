@@ -34,7 +34,7 @@ public class TrainMenuController : MonoBehaviour
     void OnEnable()
     {
         UIController.OnDetailsViewUpdate += CheckButtonInteractabilities;
-        ProgressionManager.OnProgressionChanged += LoadItems;
+        ProgressionManager.OnLevelChanged += LoadItems;
         LoadItems();
         QueueScrollReset();
         if (selectedTrain != null) UpdateDetailView(selectedTrain);
@@ -43,7 +43,7 @@ public class TrainMenuController : MonoBehaviour
     void OnDisable()
     {
         UIController.OnDetailsViewUpdate -= CheckButtonInteractabilities;
-        ProgressionManager.OnProgressionChanged -= LoadItems;
+        ProgressionManager.OnLevelChanged -= LoadItems;
         StopQueuedScrollReset();
         ClearSelectedMenuObject();
     }
@@ -70,9 +70,13 @@ public class TrainMenuController : MonoBehaviour
             }
 
             CreateButton(item);
+            // Opens on one that can still be bought.
+            if (selectedTrain == null && !TrainManager.Instance.unlockedTrains.Contains(item)) selectedTrain = item;
         }
 
+        if (selectedTrain == null) selectedTrain = trains[0];
         UIRuntimeListUtility.RefreshLayout(contentContainer);
+        if (selectedTrain != null) UpdateDetailView(selectedTrain);
     }
 
     private void CreateButton(Train data)

@@ -19,7 +19,6 @@ public enum SoundEffectId
 
 public class SoundEffectController : MonoBehaviour
 {
-    private const float ButtonScanInterval = 0.1f;
     private const string SfxVolumePrefsKey = "Settings.SfxVolume";
 
     public static SoundEffectController Instance { get; private set; }
@@ -57,7 +56,6 @@ public class SoundEffectController : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float hireAndroidVolume = 1f;
 
     private AudioSource audioSource;
-    private Coroutine buttonScanCoroutine;
 
     public static void Play(SoundEffectId effectId)
     {
@@ -95,53 +93,26 @@ public class SoundEffectController : MonoBehaviour
         {
             audioSource.volume = masterVolume;
         }
+    }
 
-        if (buttonScanCoroutine == null)
+    private IEnumerator Start()
+    {
+        yield return null;
+        foreach (Canvas canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
         {
-            buttonScanCoroutine = StartCoroutine(AttachButtonHooksLoop());
+            Hook(canvas.transform);
         }
     }
 
-    private void Start()
+    /// Gives every button under this one its sounds.
+    public static void Hook(Transform root)
     {
-        AttachHooksToButtons();
-    }
-
-    private void OnDisable()
-    {
-        if (buttonScanCoroutine != null)
+        foreach (Button button in root.GetComponentsInChildren<Button>(true))
         {
-            StopCoroutine(buttonScanCoroutine);
-            buttonScanCoroutine = null;
-        }
-
-        if (Instance == this)
-        {
-            Instance = null;
-        }
-    }
-
-    private IEnumerator AttachButtonHooksLoop()
-    {
-        while (true)
-        {
-            AttachHooksToButtons();
-            yield return new WaitForSeconds(ButtonScanInterval);
-        }
-    }
-
-    private void AttachHooksToButtons()
-    {
-        Button[] buttons = FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        for (int i = 0; i < buttons.Length; i++)
-        {
-            Button button = buttons[i];
-            if (button == null || button.TryGetComponent(out UIButtonSoundHook _))
+            if (!button.TryGetComponent(out UIButtonSoundHook _))
             {
-                continue;
+                button.gameObject.AddComponent<UIButtonSoundHook>();
             }
-
-            button.gameObject.AddComponent<UIButtonSoundHook>();
         }
     }
 
@@ -274,7 +245,7 @@ public class UIButtonSoundHook : MonoBehaviour, IPointerEnterHandler
 
     public void OnPointerEnter(PointerEventData eventData)
     {
-        if (button == null || !button.IsInteractable())
+        if (Web.Touch || button == null || !button.IsInteractable())
         {
             return;
         }

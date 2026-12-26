@@ -8,13 +8,15 @@ public class TaskProgressBarController : MonoBehaviour
 {
     [SerializeField] private TextMeshProUGUI statusLabel;
     [SerializeField] private Slider progressBar;
-    [SerializeField] private string defaultHoldText = "[LMB] Hold";
+
+    /// What to do, in the player's own terms.
+    public static string HoldText => Web.Touch ? "Hold" : "[LMB] Hold";
 
     private void Awake()
     {
         CacheReferences();
         PointerUiUtility.DisableRaycastTargets(gameObject);
-        ShowIdle(defaultHoldText);
+        ShowIdle(HoldText);
     }
 
     private void OnValidate()

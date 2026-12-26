@@ -7,6 +7,11 @@ public class Passenger : Person
     private const float SharedMoveSpeed = 3.5f;
 
     public TrainService assignedTrainService;
+    /// Where they should be looking, worked out ten times a second. Turning there is smooth.
+    [System.NonSerialized] public Vector3 lookAt;
+    [System.NonSerialized] public bool isLooking;
+    /// On PassengerManager's list. Asking the list itself, for everyone, every frame, was the slowest thing in a full station.
+    [HideInInspector] public bool isRegistered;
     public float TimeToGoToPlatform;
 
     [Header("Movement")]

@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 public class BuildController : MonoBehaviour
@@ -15,16 +14,12 @@ public class BuildController : MonoBehaviour
     public Material gridMaterial;
     public Material plainMaterial;
     public Material demolishHighlightMaterial; 
-    [SerializeField] private GameObject decorationPlanePrefab;
-    [SerializeField] private float decorationPlaneSurfaceOffset = 0.001f;
 
     public LayerMask buildFloorLayerMask; 
     public LayerMask demolishLayerMask;
 
     public float highlightPadding = 0.1f;
 
-    private static readonly int BaseColorPropertyId = Shader.PropertyToID("_BaseColor");
-    private static readonly int ColorPropertyId = Shader.PropertyToID("_Color");
     private static readonly Color DecorationOverlayMinColor = new Color32(32, 32, 32, 255);
     private static readonly Color DecorationOverlayMaxColor = Color.green;
 
@@ -102,8 +97,11 @@ public class BuildController : MonoBehaviour
     private bool currentPreviewPlacementValid;
     private bool showDecorationOverlay;
     private bool isBuildContextActive;
-    private Transform decorationPlaneContainer;
-    private MaterialPropertyBlock decorationPlanePropertyBlock;
+    private GameObject decorationOverlay;
+    private Mesh decorationMesh;
+    private Vector3 spot;
+    private Vector2Int step = Vector2Int.right;
+    private Vector2Int? placedBefore;
     private Vector2 rightClickPressPosition;
     private bool isTrackingRightClickRotate;
     private bool didRightClickDrag;
@@ -125,25 +123,29 @@ public class BuildController : MonoBehaviour
         if (isBuildingMode)
         {
             HandleBuildPreview();
-            HandleBuildRotationInput();
+            if (!Web.Touch)
+            {
+                HandleBuildRotationInput();
+            }
         }
         else
         {
             ResetRightClickRotateState();
         }
 
-        if (isDemolishMode)
-        {
-            UpdateDemolishTarget();
-        }
-        else
+        if (!isDemolishMode)
         {
             ClearDemolishTarget();
         }
+        else if (!Web.Touch)
+        {
+            UpdateDemolishTarget();
+        }
 
-        if (Mouse.current == null ||
-            !Mouse.current.leftButton.wasPressedThisFrame ||
-            IsPointerOverUI())
+        ShowBlockedSpot();
+
+        // Fingers have buttons for this: nothing is placed or taken down by touching it.
+        if (Web.Touch || !Hand.Down || IsPointerOverUI())
         {
             return;
         }
@@ -162,32 +164,27 @@ public class BuildController : MonoBehaviour
 
     private void HandleBuildRotationInput()
     {
-        if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+        if (Input.GetKeyDown(KeyCode.R))
         {
             RotatePreviewClockwise();
         }
 
-        if (Mouse.current == null)
-        {
-            return;
-        }
-
-        if (Mouse.current.rightButton.wasPressedThisFrame)
+        if (Input.GetMouseButtonDown(1))
         {
             isTrackingRightClickRotate = !IsPointerOverUI();
             didRightClickDrag = false;
-            rightClickPressPosition = Mouse.current.position.ReadValue();
+            rightClickPressPosition = Hand.At;
         }
 
         if (isTrackingRightClickRotate &&
             !didRightClickDrag &&
-            Mouse.current.rightButton.isPressed &&
-            PointerDragUtility.HasExceededDragThreshold(rightClickPressPosition, Mouse.current.position.ReadValue()))
+            Input.GetMouseButton(1) &&
+            PointerDragUtility.HasExceededDragThreshold(rightClickPressPosition, Hand.At))
         {
             didRightClickDrag = true;
         }
 
-        if (!Mouse.current.rightButton.wasReleasedThisFrame)
+        if (!Input.GetMouseButtonUp(1))
         {
             return;
         }
@@ -232,21 +229,27 @@ public class BuildController : MonoBehaviour
     {
         hitInfo = default;
 
-        if (Camera.main == null || Mouse.current == null || IsPointerOverUI())
+        if (Web.Touch)
+        {
+            return Physics.Raycast(new Vector3(spot.x, 50f, spot.z), Vector3.down, out hitInfo, 100f, buildFloorLayerMask, QueryTriggerInteraction.Ignore) &&
+                   IsBuildSurface(hitInfo);
+        }
+
+        if (Camera.main == null || IsPointerOverUI())
         {
             return false;
         }
 
-        Ray ray = Camera.main.ScreenPointToRay(Mouse.current.position.ReadValue());
+        Ray ray = Camera.main.ScreenPointToRay(Hand.At);
         return Physics.Raycast(ray, out hitInfo, Mathf.Infinity, buildFloorLayerMask, QueryTriggerInteraction.Ignore) &&
                IsBuildSurface(hitInfo);
     }
 
-    private void TryPlaceCurrentPreview()
+    private bool TryPlaceCurrentPreview()
     {
         if (objectBuildable == null)
         {
-            return;
+            return false;
         }
 
         if (previewObjectInstance == null ||
@@ -255,14 +258,14 @@ public class BuildController : MonoBehaviour
             !currentPreviewPlacementValid)
         {
             SoundEffectController.Play(SoundEffectId.BuildInvalid);
-            return;
+            return false;
         }
 
         int buildCost = GetBuildCost(objectBuildable);
         if (EconomyManager.Instance == null || EconomyManager.Instance.money < buildCost)
         {
             SoundEffectController.Play(SoundEffectId.BuildInvalid);
-            return;
+            return false;
         }
 
         EconomyManager.Instance.SpendMoney(buildCost);
@@ -292,17 +295,20 @@ public class BuildController : MonoBehaviour
         }
 
         UpdateDecorationOverlayVisibility();
+        Together.Changed();
+        SaveManager.Changed();
+        return true;
     }
 
     private void UpdateDemolishTarget()
     {
-        if (Camera.main == null || Mouse.current == null || IsPointerOverUI())
+        if (Camera.main == null || IsPointerOverUI())
         {
             ClearDemolishTarget();
             return;
         }
 
-        Ray ray = Camera.main.ScreenPointToRay(Mouse.current.position.ReadValue());
+        Ray ray = Camera.main.ScreenPointToRay(Hand.At);
         if (Physics.Raycast(ray, out RaycastHit hitInfo, Mathf.Infinity, demolishLayerMask))
         {
             PlacedBuildable hitTarget = hitInfo.collider.GetComponentInParent<PlacedBuildable>();
@@ -364,6 +370,8 @@ public class BuildController : MonoBehaviour
         currentDemolishTarget = null;
         demolishHighlightBox.SetActive(false);
         UpdateDecorationOverlayVisibility();
+        Together.Changed();
+        SaveManager.Changed();
     }
 
     private void UpdateDemolishHighlight()
@@ -371,16 +379,19 @@ public class BuildController : MonoBehaviour
         if (currentDemolishTarget == null) return;
 
         demolishHighlightBox.SetActive(true);
-        
+        PutHighlight(currentDemolishTarget.size, currentDemolishTarget.transform.position);
+    }
+
+    private void PutHighlight(Vector2Int size, Vector3 targetPos)
+    {
         float cellSize = GridManager.Instance.cellSize;
         
-        float width = (currentDemolishTarget.size.x * cellSize) + highlightPadding;
-        float depth = (currentDemolishTarget.size.y * cellSize) + highlightPadding;
+        float width = (size.x * cellSize) + highlightPadding;
+        float depth = (size.y * cellSize) + highlightPadding;
         float height = defaultHighlightHeight + highlightPadding;
 
         demolishHighlightBox.transform.localScale = new Vector3(width, height, depth);
         
-        Vector3 targetPos = currentDemolishTarget.transform.position;
         demolishHighlightBox.transform.position = new Vector3(targetPos.x, targetPos.y + (height / 2f) - (highlightPadding / 2f), targetPos.z);
         
         demolishHighlightBox.transform.rotation = Quaternion.identity;
@@ -411,6 +422,8 @@ public class BuildController : MonoBehaviour
         return objectBuildable.size;
     }
 
+    public void RefreshFloor() => UpdateFlooringMaterials(IsAnyBuildModeActive);
+
     private void UpdateFlooringMaterials(bool buildModeActive)
     {
         GameObject[] floorTiles = GameObject.FindGameObjectsWithTag("BuildableFlooring");
@@ -421,7 +434,7 @@ public class BuildController : MonoBehaviour
             Renderer tileRenderer = tile.GetComponent<Renderer>();
             if (tileRenderer != null)
             {
-                tileRenderer.material = targetMaterial;
+                tileRenderer.sharedMaterial = targetMaterial;
             }
         }
     }
@@ -490,6 +503,7 @@ public class BuildController : MonoBehaviour
     {
         RefreshPlacedMaterializerCount();
         NotifyBuildablesChanged();
+        Together.Changed();
         RefreshModeState();
     }
 
@@ -537,7 +551,10 @@ public class BuildController : MonoBehaviour
         }
 
         Vector2Int size = GetRotatedSize();
-        Vector2Int gridPos = GridManager.Instance.GetGridPosition(cursorHit.point);
+        // A finger moves the middle of it. A mouse holds it by the corner.
+        float cell = GridManager.Instance.cellSize * 0.5f;
+        Vector3 corner = Web.Touch ? new Vector3((size.x - 1) * cell, 0f, (size.y - 1) * cell) : Vector3.zero;
+        Vector2Int gridPos = GridManager.Instance.GetGridPosition(cursorHit.point - corner);
 
         if (!GridManager.Instance.IsAreaWithinBounds(gridPos.x, gridPos.y, size.x, size.y))
         {
@@ -624,18 +641,28 @@ public class BuildController : MonoBehaviour
         didRightClickDrag = false;
     }
 
+    /// One mesh with a square for every free tile, where there used to be an object for each.
     private void UpdateDecorationOverlayVisibility()
     {
-        ClearDecorationOverlay();
-
         if (!ShouldShowDecorationOverlay())
         {
+            if (decorationOverlay != null) decorationOverlay.SetActive(false);
             return;
         }
 
-        decorationPlaneContainer = new GameObject("DecorationPlaneOverlay").transform;
+        if (decorationOverlay == null)
+        {
+            decorationMesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            decorationOverlay = new GameObject("DecorationOverlay", typeof(MeshFilter), typeof(MeshRenderer));
+            decorationOverlay.GetComponent<MeshFilter>().sharedMesh = decorationMesh;
+            decorationOverlay.GetComponent<MeshRenderer>().material = new Material(Shader.Find("Sprites/Default"));
+        }
 
         PlacedBuildable[] placedBuildables = FindObjectsByType<PlacedBuildable>(FindObjectsSortMode.None);
+        List<Vector3> corners = new List<Vector3>();
+        List<Color32> colours = new List<Color32>();
+        List<int> faces = new List<int>();
+        float half = GridManager.Instance.cellSize * 0.4625f;
         for (int x = 0; x < GridManager.Instance.width; x++)
         {
             for (int z = 0; z < GridManager.Instance.height; z++)
@@ -646,23 +673,30 @@ public class BuildController : MonoBehaviour
                     continue;
                 }
 
-                Vector3 planePosition = GridManager.Instance.GetWorldPositionCenter(
-                    x,
-                    z,
-                    tileHit.point.y + decorationPlaneSurfaceOffset);
-
-                GameObject plane = Instantiate(decorationPlanePrefab, planePosition, Quaternion.identity, decorationPlaneContainer);
-                ApplyDecorationOverlayColor(
-                    plane.GetComponent<Renderer>(),
-                    RatingManager.GetDecorationScoreAtPosition(planePosition, placedBuildables));
+                Vector3 middle = GridManager.Instance.GetWorldPositionCenter(x, z, tileHit.point.y + 0.02f);
+                float score = RatingManager.GetDecorationScoreAtPosition(middle, placedBuildables);
+                Color32 colour = Color.Lerp(DecorationOverlayMinColor, DecorationOverlayMaxColor, Mathf.Clamp01(score / RatingManager.MaxDecorationScorePerPassenger)).linear;
+                int first = corners.Count;
+                corners.Add(middle + new Vector3(-half, 0f, -half));
+                corners.Add(middle + new Vector3(-half, 0f, half));
+                corners.Add(middle + new Vector3(half, 0f, half));
+                corners.Add(middle + new Vector3(half, 0f, -half));
+                for (int i = 0; i < 4; i++) colours.Add(colour);
+                faces.AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
             }
         }
+
+        decorationMesh.Clear();
+        decorationMesh.SetVertices(corners);
+        decorationMesh.SetColors(colours);
+        decorationMesh.SetTriangles(faces, 0);
+        decorationMesh.RecalculateBounds();
+        decorationOverlay.SetActive(true);
     }
 
     private bool ShouldShowDecorationOverlay()
     {
         return showDecorationOverlay &&
-               decorationPlanePrefab != null &&
                GridManager.Instance != null;
     }
 
@@ -698,43 +732,119 @@ public class BuildController : MonoBehaviour
                IsBuildSurface(hitInfo);
     }
 
-    private void ApplyDecorationOverlayColor(Renderer planeRenderer, float decorationScore)
-    {
-        if (planeRenderer == null)
-        {
-            return;
-        }
-
-        if (decorationPlanePropertyBlock == null)
-        {
-            decorationPlanePropertyBlock = new MaterialPropertyBlock();
-        }
-
-        float normalizedScore = Mathf.Clamp01(decorationScore / RatingManager.MaxDecorationScorePerPassenger);
-        Color overlayColor = Color.Lerp(DecorationOverlayMinColor, DecorationOverlayMaxColor, normalizedScore);
-
-        decorationPlanePropertyBlock.Clear();
-        decorationPlanePropertyBlock.SetColor(BaseColorPropertyId, overlayColor);
-        decorationPlanePropertyBlock.SetColor(ColorPropertyId, overlayColor);
-        planeRenderer.SetPropertyBlock(decorationPlanePropertyBlock);
-    }
-
-    private void ClearDecorationOverlay()
-    {
-        if (decorationPlaneContainer == null)
-        {
-            return;
-        }
-
-        decorationPlaneContainer.gameObject.SetActive(false);
-        Destroy(decorationPlaneContainer.gameObject);
-        decorationPlaneContainer = null;
-    }
-
     private void HideDecorationOverlay()
     {
         showDecorationOverlay = false;
         RefreshModeState();
+    }
+
+    // ---------- by finger: the thing stays where it's put until a button says so ----------
+
+    public string PlacingName => objectBuildable != null ? objectBuildable.objectName : "";
+    public int PlacingCost => GetBuildCost(objectBuildable);
+    public bool CanPlace => isBuildingMode && hasPreviewPlacement && currentPreviewPlacementValid;
+    public bool CanAfford => EconomyManager.Instance != null && EconomyManager.Instance.money >= PlacingCost;
+    public bool HasDemolishTarget => currentDemolishTarget != null;
+    public int DemolishRefund => currentDemolishTarget != null ? currentDemolishTarget.cost : 0;
+    public void Rotate() { RotatePreviewClockwise(); if (!hasPreviewPlacement) SettleNear(spot); }
+    public void Demolish() => DemolishCurrentTarget();
+
+    /// Shows what was chosen at the nearest free place to a spot on the screen.
+    public void StartNear(Vector2 screenPosition)
+    {
+        placedBefore = null;
+        step = CameraRight();
+        SettleNear(OrthographicCameraController.Instance.Ground(screenPosition));
+    }
+
+    public void Place()
+    {
+        Vector2Int from = currentPreviewGridPos, size = currentPreviewSize;
+        if (!TryPlaceCurrentPreview()) return;
+
+        // The next one goes beside it, carrying on the way the player was going, so a row takes one press each.
+        if (placedBefore is Vector2Int before && (from.x == before.x) != (from.y == before.y))
+            step = new Vector2Int(Math.Sign(from.x - before.x), Math.Sign(from.y - before.y));
+        placedBefore = from;
+        foreach (Vector2Int way in new[] { step, -step, new Vector2Int(step.y, step.x), new Vector2Int(-step.y, -step.x) })
+        {
+            Vector3 there = GridManager.Instance.GetWorldPositionForArea(from.x + way.x * size.x, from.y + way.y * size.y, size.x, size.y, spot.y);
+            if (TryMoveTo(there, true)) return;
+        }
+        SettleNear(spot);
+    }
+
+    /// Does this finger land on the thing being placed? If so, where is its middle on the screen, so it keeps its distance from the finger.
+    public bool TryGrab(Vector2 at, out Vector2 middle)
+    {
+        middle = at;
+        Camera view = Camera.main;
+        if (!isBuildingMode || view == null || previewObjectInstance == null || !previewObjectInstance.activeSelf) return false;
+        middle = view.WorldToScreenPoint(spot);
+        float unit = Screen.height / (2f * view.orthographicSize);
+        float half = Mathf.Max(currentPreviewSize.x, currentPreviewSize.y) * GridManager.Instance.cellSize * 0.5f * unit;
+        float up = Mathf.Clamp(at.y - middle.y, 0f, 3f * unit);   // it stands about four units tall
+        return Vector2.Distance(at, middle + Vector2.up * up) < half + 24f * Web.Px;
+    }
+
+    public void CarryTo(Vector2 screenPosition)
+    {
+        Vector3 to = OrthographicCameraController.Instance.Ground(screenPosition);
+        if (!TryMoveTo(to) && !TryMoveTo(new Vector3(to.x, to.y, spot.z))) TryMoveTo(new Vector3(spot.x, to.y, to.z));
+    }
+
+    public void Tap(Vector2 at)
+    {
+        if (isBuildingMode) CarryTo(at);
+        else if (isDemolishMode) PickForDemolition(at);
+    }
+
+    private void PickForDemolition(Vector2 at)
+    {
+        ClearDemolishTarget();
+        float near = 16f * Web.Px;
+        foreach (Vector2 off in new[] { Vector2.zero, Vector2.down, Vector2.up, Vector2.left, Vector2.right })
+        {
+            if (!Physics.Raycast(Camera.main.ScreenPointToRay(at + off * near), out RaycastHit hit, Mathf.Infinity, demolishLayerMask)) continue;
+            currentDemolishTarget = hit.collider.GetComponentInParent<PlacedBuildable>();
+            if (currentDemolishTarget == null) continue;
+            UpdateDemolishHighlight();
+            return;
+        }
+    }
+
+    private bool TryMoveTo(Vector3 to, bool onlyIfFree = false)
+    {
+        Vector3 before = spot;
+        spot = to;
+        if (TryGetBuildPreviewPlacement(out BuildPreviewPlacement there) && (there.isValid || !onlyIfFree)) return true;
+        spot = before;
+        return false;
+    }
+
+    private void SettleNear(Vector3 to)
+    {
+        float cell = GridManager.Instance.cellSize;
+        for (int ring = 0; ring < 40; ring++)
+            for (int x = -ring; x <= ring; x++)
+                for (int z = -ring; z <= ring; z++)
+                    if (Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) == ring && TryMoveTo(to + new Vector3(x * cell, 0f, z * cell), true)) return;
+        spot = to;
+    }
+
+    private static Vector2Int CameraRight()
+    {
+        Vector3 r = Camera.main.transform.right;
+        return Mathf.Abs(r.x) >= Mathf.Abs(r.z) ? new Vector2Int(Math.Sign(r.x), 0) : new Vector2Int(0, Math.Sign(r.z));
+    }
+
+    /// Red over the spot when something is already there. A mouse finds that out by clicking, a finger can't.
+    private void ShowBlockedSpot()
+    {
+        if (isDemolishMode || demolishHighlightBox == null) return;
+        bool blocked = Web.Touch && isBuildingMode && hasPreviewPlacement && !currentPreviewPlacementValid;
+        if (demolishHighlightBox.activeSelf != blocked) demolishHighlightBox.SetActive(blocked);
+        if (blocked) PutHighlight(currentPreviewSize, previewObjectInstance.transform.position);
     }
 
     private struct BuildPreviewPlacement
@@ -795,28 +905,30 @@ public static class PointerUiUtility
     private static EventSystem cachedEventSystem;
     private static PointerEventData pointerEventData;
 
-    public static bool IsPointerOverBlockingUi()
-    {
-        return IsPointerOverUi(ShouldBlockPointer);
-    }
+    private static int cachedFrame = -1;
+    private static Vector2 cachedPosition;
 
-    public static bool IsPointerOverScrollableUi()
-    {
-        return IsPointerOverUi(ShouldCaptureScroll);
-    }
+    public static bool IsPointerOverBlockingUi() => IsPointerOverUi(Hand.At, ShouldBlockPointer);
+    public static bool IsOverBlockingUi(Vector2 screenPosition) => IsPointerOverUi(screenPosition, ShouldBlockPointer);
+    public static bool IsPointerOverScrollableUi() => IsPointerOverUi(Hand.At, ShouldCaptureScroll);
 
-    private static bool IsPointerOverUi(Predicate<GameObject> shouldCapturePointer)
+    private static bool IsPointerOverUi(Vector2 screenPosition, Predicate<GameObject> shouldCapturePointer)
     {
-        if (UIController.IsUiHidden || EventSystem.current == null || Mouse.current == null)
+        if (UIController.IsUiHidden || EventSystem.current == null)
         {
             return false;
         }
 
-        EnsurePointerEventData();
-        pointerEventData.position = Mouse.current.position.ReadValue();
-
-        RaycastResults.Clear();
-        EventSystem.current.RaycastAll(pointerEventData, RaycastResults);
+        // Several things ask about the same spot in the same frame.
+        if (cachedFrame != Time.frameCount || cachedPosition != screenPosition)
+        {
+            cachedFrame = Time.frameCount;
+            cachedPosition = screenPosition;
+            EnsurePointerEventData();
+            pointerEventData.position = screenPosition;
+            RaycastResults.Clear();
+            EventSystem.current.RaycastAll(pointerEventData, RaycastResults);
+        }
 
         for (int i = 0; i < RaycastResults.Count; i++)
         {

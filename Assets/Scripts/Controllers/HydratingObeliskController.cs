@@ -66,7 +66,8 @@ public class HydratingObeliskController : StationFacility, IPreviewInitializable
                 GameObject droplet = Instantiate(dropletPrefab, nozzlePoint.position, Quaternion.identity);
                 droplet.transform.SetParent(transform, true);
                 MeshRenderer rend = droplet.GetComponent<MeshRenderer>();
-                if (rend != null) rend.material.color = activeFacilityColor;
+                Paint.All(rend, activeFacilityColor);
+        if (rend != null) Together.Pass(rend);
 
                 StartCoroutine(DropletFlightRoutine(droplet, passenger));
             }

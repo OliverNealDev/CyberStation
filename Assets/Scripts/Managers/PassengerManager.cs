@@ -1,9 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
-#if UNITY_EDITOR
-using UnityEngine.InputSystem;
-#endif
 using UnityEngine.UI;
 
 public class PassengerManager : MonoBehaviour
@@ -121,161 +118,161 @@ public class PassengerManager : MonoBehaviour
     
     void Update()
     {
-        tickTimer += Time.deltaTime;
-        if (tickTimer >= tickLength)
+        // Everyone still decides ten times a second, but not all in the same frame.
+        int due = Mathf.Min(activePassengers.Count, Mathf.FloorToInt(tickTimer += activePassengers.Count * Time.deltaTime / tickLength));
+        tickTimer = Mathf.Min(tickTimer - due, 1f);
+        for (; due > 0 && activePassengers.Count > 0; due--)
         {
-            LogicUpdate();
-            tickTimer = 0f;
+            nextToDecide = nextToDecide <= 0 || nextToDecide > activePassengers.Count ? activePassengers.Count - 1 : nextToDecide - 1;
+            LogicUpdate(nextToDecide);
         }
 
         UpdatePassengerFacing();
         UpdateLitterChecks();
 
-#if UNITY_EDITOR
-        if (Keyboard.current != null && Keyboard.current.pKey.wasPressedThisFrame)
-        {
-            if (TrainManager.Instance.activeTrainServices.Count > 0)
-            {
-                SpawnPassengerForService(TrainManager.Instance.AssignTrainServiceToPassenger());
-            }
-        }
-#endif
     }
     
-    void LogicUpdate()
-    {
-        for (int i = activePassengers.Count - 1; i >= 0; i--)
-        {
-            Passenger passenger = activePassengers[i];
-            
-            if (passenger.navAgent == null || !passenger.navAgent.isActiveAndEnabled) continue;
+    private int nextToDecide;
 
-            switch (passenger.currentSubState)
-            {
-                case Passenger.passengerSubStates.Idle:
+    void LogicUpdate(int i)
+    {
+        Passenger passenger = activePassengers[i];
+        Decide(passenger);
+        if (IsActivePassenger(passenger))
+        {
+            passenger.isLooking = TryGetFacingTarget(passenger, out passenger.lookAt);
+        }
+    }
+
+    void Decide(Passenger passenger)
+    {
+        if (passenger.navAgent == null || !passenger.navAgent.isActiveAndEnabled) return;
+
+        switch (passenger.currentSubState)
+        {
+            case Passenger.passengerSubStates.Idle:
+                DecideNextAction(passenger);
+
+                if (!IsActivePassenger(passenger))
+                {
+                    return;
+                }
+                break;
+            
+            case Passenger.passengerSubStates.MovingToTarget:
+                if (passenger.currentSpecialTarget != Passenger.passengerSpecialTargets.None)
+                {
+                    if (HasReachedTarget(passenger)) 
+                    {
+                        switch (passenger.currentSpecialTarget)
+                        {
+                            case Passenger.passengerSpecialTargets.Platform:
+                                passenger.currentMasterState = Passenger.passengerMasterStates.OnPlatform;
+                                passenger.currentSubState = Passenger.passengerSubStates.Idle;
+                                
+                                if (passenger.assignedTrainService.physicalTrainInstance != null && 
+                                    passenger.assignedTrainService.physicalTrainInstance.IsAtStation())
+                                {
+                                    SendPassengerToTrainDoor(passenger, passenger.assignedTrainService);
+                                }
+                                break;
+                            case Passenger.passengerSpecialTargets.TrainDoor:
+                                UnregisterPassenger(passenger);
+                                break;
+                            case Passenger.passengerSpecialTargets.Exit:
+                                passenger.navAgent.enabled = false;
+                                passenger.currentSpecialTarget = Passenger.passengerSpecialTargets.None;
+                                
+                                MaterializeAnimator animator = passenger.GetComponent<MaterializeAnimator>();
+                                if (animator != null)
+                                {
+                                    animator.Dematerialize(() => 
+                                    {
+                                        UnregisterPassenger(passenger);
+                                    });
+                                }
+                                else
+                                {
+                                    UnregisterPassenger(passenger);
+                                }
+                                break;
+                            case Passenger.passengerSpecialTargets.BlockedNeedWander:
+                                passenger.currentSpecialTarget = Passenger.passengerSpecialTargets.None;
+                                passenger.currentSubState = Passenger.passengerSubStates.Idle;
+                                break;
+                        }
+                    }
+                    else if (passenger.currentSpecialTarget == Passenger.passengerSpecialTargets.Exit)
+                    {
+                        if (!passenger.navAgent.pathPending && !passenger.navAgent.hasPath)
+                        {
+                            UnregisterPassenger(passenger);
+                        }
+                    }
+                    break; 
+                }
+                
+                if (passenger.currentTarget == null) 
+                {
                     DecideNextAction(passenger);
 
                     if (!IsActivePassenger(passenger))
                     {
-                        continue;
+                        return;
                     }
-                    break;
-                
-                case Passenger.passengerSubStates.MovingToTarget:
-                    if (passenger.currentSpecialTarget != Passenger.passengerSpecialTargets.None)
-                    {
-                        if (HasReachedTarget(passenger)) 
-                        {
-                            switch (passenger.currentSpecialTarget)
-                            {
-                                case Passenger.passengerSpecialTargets.Platform:
-                                    passenger.currentMasterState = Passenger.passengerMasterStates.OnPlatform;
-                                    passenger.currentSubState = Passenger.passengerSubStates.Idle;
-                                    
-                                    if (passenger.assignedTrainService.physicalTrainInstance != null && 
-                                        passenger.assignedTrainService.physicalTrainInstance.IsAtStation())
-                                    {
-                                        SendPassengerToTrainDoor(passenger, passenger.assignedTrainService);
-                                    }
-                                    break;
-                                case Passenger.passengerSpecialTargets.TrainDoor:
-                                    UnregisterPassenger(passenger);
-                                    break;
-                                case Passenger.passengerSpecialTargets.Exit:
-                                    passenger.navAgent.enabled = false;
-                                    passenger.currentSpecialTarget = Passenger.passengerSpecialTargets.None;
-                                    
-                                    MaterializeAnimator animator = passenger.GetComponent<MaterializeAnimator>();
-                                    if (animator != null)
-                                    {
-                                        animator.Dematerialize(() => 
-                                        {
-                                            UnregisterPassenger(passenger);
-                                        });
-                                    }
-                                    else
-                                    {
-                                        UnregisterPassenger(passenger);
-                                    }
-                                    break;
-                                case Passenger.passengerSpecialTargets.BlockedNeedWander:
-                                    passenger.currentSpecialTarget = Passenger.passengerSpecialTargets.None;
-                                    passenger.currentSubState = Passenger.passengerSubStates.Idle;
-                                    break;
-                            }
-                        }
-                        else if (passenger.currentSpecialTarget == Passenger.passengerSpecialTargets.Exit)
-                        {
-                            if (!passenger.navAgent.pathPending && !passenger.navAgent.hasPath)
-                            {
-                                UnregisterPassenger(passenger);
-                            }
-                        }
-                        break; 
-                    }
+                }
+                else
+                {
+                    UpdateQueuePosition(passenger);
                     
-                    if (passenger.currentTarget == null) 
+                    if (passenger.currentTarget != null)
                     {
-                        DecideNextAction(passenger);
-
-                        if (!IsActivePassenger(passenger))
+                        Vector3 myQueueSpot = passenger.currentTarget.GetQueuePositionFor(passenger);
+                        if (Vector3.Distance(passenger.navAgent.destination, myQueueSpot) > 0.5f)
                         {
-                            continue;
+                            passenger.navAgent.SetDestination(myQueueSpot);
                         }
                     }
-                    else
+
+                    if (HasReachedTarget(passenger))
                     {
-                        UpdateQueuePosition(passenger);
-                        
                         if (passenger.currentTarget != null)
                         {
-                            Vector3 myQueueSpot = passenger.currentTarget.GetQueuePositionFor(passenger);
-                            if (Vector3.Distance(passenger.navAgent.destination, myQueueSpot) > 0.5f)
+                            int queueIndex = passenger.currentTarget.PeopleOnWay.IndexOf(passenger);
+                            if (queueIndex == 0 && passenger.currentTarget.IsAvailable)
                             {
-                                passenger.navAgent.SetDestination(myQueueSpot);
-                            }
-                        }
-
-                        if (HasReachedTarget(passenger))
-                        {
-                            if (passenger.currentTarget != null)
-                            {
-                                int queueIndex = passenger.currentTarget.PeopleOnWay.IndexOf(passenger);
-                                if (queueIndex == 0 && passenger.currentTarget.IsAvailable)
+                                passenger.currentTarget.ProcessInteraction(passenger);
+                                
+                                if (passenger != null && passenger.gameObject != null)
                                 {
-                                    passenger.currentTarget.ProcessInteraction(passenger);
-                                    
-                                    if (passenger != null && passenger.gameObject != null)
-                                    {
-                                        passenger.currentSubState = Passenger.passengerSubStates.InteractingWithSomething;
-                                    }
+                                    passenger.currentSubState = Passenger.passengerSubStates.InteractingWithSomething;
                                 }
                             }
                         }
                     }
-                    break;
-                
-                case Passenger.passengerSubStates.InteractingWithSomething:
-                    if (passenger.currentTarget == null)
-                    {
-                        passenger.currentSubState = Passenger.passengerSubStates.Idle;
-                        passenger.currentSpecialTarget = Passenger.passengerSpecialTargets.None;
-                        break;
-                    }
-
-                    UpdateQueuePosition(passenger);
-                    break;
-            }
-
-            if (!IsActivePassenger(passenger))
-            {
-                continue;
-            }
+                }
+                break;
             
-            if (passenger.navAgent.isOnOffMeshLink && passenger.currentSubState != Passenger.passengerSubStates.InteractingWithSomething)
-            {
-                StartCoroutine(TraverseBarrierSmoothly(passenger));
-            }
+            case Passenger.passengerSubStates.InteractingWithSomething:
+                if (passenger.currentTarget == null)
+                {
+                    passenger.currentSubState = Passenger.passengerSubStates.Idle;
+                    passenger.currentSpecialTarget = Passenger.passengerSpecialTargets.None;
+                    break;
+                }
+
+                UpdateQueuePosition(passenger);
+                break;
+        }
+
+        if (!IsActivePassenger(passenger))
+        {
+            return;
+        }
+        
+        if (passenger.navAgent.isOnOffMeshLink && passenger.currentSubState != Passenger.passengerSubStates.InteractingWithSomething)
+        {
+            StartCoroutine(TraverseBarrierSmoothly(passenger));
         }
     }
     
@@ -508,15 +505,13 @@ public class PassengerManager : MonoBehaviour
 
     private void UpdatePassengerFacing()
     {
-        for (int i = activePassengers.Count - 1; i >= 0; i--)
+        for (int i = 0; i < activePassengers.Count; i++)
         {
             Passenger passenger = activePassengers[i];
-            if (!TryGetFacingTarget(passenger, out Vector3 targetPosition))
+            if (passenger.isLooking)
             {
-                continue;
+                passenger.FaceTarget(passenger.lookAt, passenger.InteractionTurnSpeedDegreesPerSecond);
             }
-
-            passenger.FaceTarget(targetPosition, passenger.InteractionTurnSpeedDegreesPerSecond);
         }
     }
 
@@ -1000,7 +995,7 @@ public class PassengerManager : MonoBehaviour
 
     private bool IsActivePassenger(Passenger passenger)
     {
-        return passenger != null && activePassengers.Contains(passenger);
+        return passenger != null && passenger.isRegistered;
     }
 
     private void ResetFacilityChoicePreference(Passenger passenger)
@@ -2132,30 +2127,84 @@ public class PassengerManager : MonoBehaviour
 
         if (passenger.visorRenderer != null)
         {
-            passenger.visorRenderer.material.color = passengerColor;
+            Paint.All(passenger.visorRenderer, passengerColor);
         }
         else if (passenger.transform.childCount > 1)
         {
-            MeshRenderer renderer = passenger.transform.GetChild(1).GetComponent<MeshRenderer>();
-            if (renderer != null)
-            {
-                renderer.material.color = passengerColor;
-            }
+            Paint.All(passenger.transform.GetChild(1).GetComponent<MeshRenderer>(), passengerColor);
+        }
+
+        if (passenger.drawn == null) return;
+        foreach (Together.Part part in passenger.drawn)
+        {
+            part.material = part.look.sharedMaterial;
+            part.with = null;
         }
     }
-    
+
+    /// Everyone who has a train to catch, for the save. People on their way out aren't worth keeping.
+    public void CaptureCrowd(List<PersonSaveData> crowd)
+    {
+        foreach (Passenger passenger in activePassengers)
+        {
+            if (passenger == null || passenger.assignedTrainService == null || passenger.assignedTrainService.trainData == null) continue;
+            Vector3 at = passenger.transform.position;
+            crowd.Add(new PersonSaveData
+            {
+                trainId = passenger.assignedTrainService.trainData.name,
+                x = Mathf.Round(at.x * 100f) / 100f,
+                z = Mathf.Round(at.z * 100f) / 100f,
+                turn = Mathf.Round(passenger.transform.eulerAngles.y),
+                onPlatform = passenger.currentMasterState == Passenger.passengerMasterStates.OnPlatform,
+                hasTicket = passenger.hasTicket,
+                evader = passenger.isTicketEvader,
+                hunger = passenger.needsHunger,
+                thirst = passenger.needsThirst,
+                energy = passenger.needsEnergy,
+                hygiene = passenger.needsHygiene
+            });
+        }
+    }
+
+    /// Puts back someone who was here when the station was saved. They decide for themselves what to do next.
+    public void RestorePassenger(TrainService service, PersonSaveData saved)
+    {
+        const float floorHeight = 1f;
+        if (service == null || !NavMesh.SamplePosition(new Vector3(saved.x, floorHeight, saved.z), out NavMeshHit hit, 4f, NavMesh.AllAreas)) return;
+
+        Passenger passenger = Instantiate(passengerPrefab, hit.position, Quaternion.Euler(0f, saved.turn, 0f), transform).GetComponent<Passenger>();
+        passenger.assignedTrainService = service;
+        passenger.hasTicket = saved.hasTicket;
+        passenger.isTicketEvader = saved.evader;
+        passenger.needsHunger = saved.hunger;
+        passenger.needsThirst = saved.thirst;
+        passenger.needsEnergy = saved.energy;
+        passenger.needsHygiene = saved.hygiene;
+        passenger.currentMasterState = saved.onPlatform ? Passenger.passengerMasterStates.OnPlatform : Passenger.passengerMasterStates.InStation;
+        RegisterPassenger(passenger);
+        if (saved.hasTicket) ApplyPassengerVisuals(passenger);
+
+        passenger.navAgent.avoidancePriority = Random.Range(50, 100);
+        passenger.navAgent.enabled = false;
+        SetPassengerTransformFromNavMeshPosition(passenger, hit.position);
+        EnablePassengerNavAgentAtCurrentPosition(passenger);
+    }
+
     public void RegisterPassenger(Passenger passenger)
     {
-        if (!activePassengers.Contains(passenger))
+        if (!passenger.isRegistered)
         {
+            passenger.isRegistered = true;
             activePassengers.Add(passenger);
+            Together.Join(passenger);
         }
     }
     
     public void UnregisterPassenger(Passenger passenger)
     {
-        if (activePassengers.Contains(passenger))
+        if (passenger.isRegistered)
         {
+            passenger.isRegistered = false;
             activePassengers.Remove(passenger);
             Destroy(passenger.gameObject);
         }
@@ -2359,7 +2408,7 @@ public class PassengerManager : MonoBehaviour
             return target.transform.position + (target.transform.forward * distance);
         }
 
-        int side = passenger != null ? Mathf.Abs(passenger.GetInstanceID()) % 4 : queueIndex % 4;
+        int side = passenger != null ? Mathf.Abs(passenger.GetHashCode()) % 4 : queueIndex % 4;
         int depth = 0;
 
         if (target.PeopleOnWay != null && passenger != null)
@@ -2367,7 +2416,7 @@ public class PassengerManager : MonoBehaviour
             for (int i = 0; i < target.PeopleOnWay.Count; i++)
             {
                 Person queuedPerson = target.PeopleOnWay[i];
-                if (queuedPerson != null && Mathf.Abs(queuedPerson.GetInstanceID()) % 4 == side)
+                if (queuedPerson != null && Mathf.Abs(queuedPerson.GetHashCode()) % 4 == side)
                 {
                     depth++;
                 }

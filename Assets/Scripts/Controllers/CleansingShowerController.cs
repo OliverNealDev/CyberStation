@@ -143,7 +143,8 @@ public class CleansingShowerController : StationFacility, IPreviewInitializable,
         droplet.transform.localScale = new Vector3(dropletWidth, dropletLength, dropletWidth);
 
         MeshRenderer rend = droplet.GetComponent<MeshRenderer>();
-        if (rend != null) rend.material.color = color;
+        Paint.All(rend, color);
+        if (rend != null) Together.Pass(rend);
 
         StartCoroutine(DropletFallRoutine(droplet, passenger, randomOffset));
     }

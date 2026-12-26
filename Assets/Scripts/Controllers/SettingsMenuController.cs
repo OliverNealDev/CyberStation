@@ -8,7 +8,6 @@ public class SettingsMenuController : MonoBehaviour
     private const string ConfirmResetText = "CONFIRM";
 
     [Header("Controls")]
-    public Toggle fullscreenToggle;
     public Slider audioVolumeSlider;
     public Slider musicVolumeSlider;
     public Button resetSaveDataButton;
@@ -25,7 +24,6 @@ public class SettingsMenuController : MonoBehaviour
     private void OnEnable()
     {
         FindResetButtonTextIfNeeded();
-        DisplayModeController.OnFullscreenChanged += HandleFullscreenChanged;
         HookEvents();
         RefreshControlValues();
         ResetSaveButtonState();
@@ -33,19 +31,12 @@ public class SettingsMenuController : MonoBehaviour
 
     private void OnDisable()
     {
-        DisplayModeController.OnFullscreenChanged -= HandleFullscreenChanged;
         UnhookEvents();
         ResetSaveButtonState();
     }
 
     private void HookEvents()
     {
-        if (fullscreenToggle != null)
-        {
-            fullscreenToggle.onValueChanged.RemoveListener(SetFullscreen);
-            fullscreenToggle.onValueChanged.AddListener(SetFullscreen);
-        }
-
         if (audioVolumeSlider != null)
         {
             audioVolumeSlider.onValueChanged.RemoveListener(SetAudioVolume);
@@ -67,11 +58,6 @@ public class SettingsMenuController : MonoBehaviour
 
     private void UnhookEvents()
     {
-        if (fullscreenToggle != null)
-        {
-            fullscreenToggle.onValueChanged.RemoveListener(SetFullscreen);
-        }
-
         if (audioVolumeSlider != null)
         {
             audioVolumeSlider.onValueChanged.RemoveListener(SetAudioVolume);
@@ -86,11 +72,6 @@ public class SettingsMenuController : MonoBehaviour
         {
             resetSaveDataButton.onClick.RemoveListener(ResetSaveDataClicked);
         }
-    }
-
-    public void SetFullscreen(bool isFullscreen)
-    {
-        DisplayModeController.SetFullscreen(isFullscreen);
     }
 
     public void SetAudioVolume(float volume)
@@ -129,11 +110,6 @@ public class SettingsMenuController : MonoBehaviour
 
     private void RefreshControlValues()
     {
-        if (fullscreenToggle != null)
-        {
-            fullscreenToggle.SetIsOnWithoutNotify(DisplayModeController.IsFullscreen);
-        }
-
         if (audioVolumeSlider != null)
         {
             audioVolumeSlider.SetValueWithoutNotify(SoundEffectController.Volume);
@@ -166,14 +142,6 @@ public class SettingsMenuController : MonoBehaviour
         if (resetSaveDataButtonText == null && resetSaveDataButton != null)
         {
             resetSaveDataButtonText = resetSaveDataButton.GetComponentInChildren<TextMeshProUGUI>(true);
-        }
-    }
-
-    private void HandleFullscreenChanged(bool isFullscreen)
-    {
-        if (fullscreenToggle != null)
-        {
-            fullscreenToggle.SetIsOnWithoutNotify(isFullscreen);
         }
     }
 }

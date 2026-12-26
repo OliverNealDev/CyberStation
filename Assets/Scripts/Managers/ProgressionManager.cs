@@ -1,8 +1,5 @@
 using System;
 using UnityEngine;
-#if UNITY_EDITOR
-using UnityEngine.InputSystem;
-#endif
 
 [DisallowMultipleComponent]
 public class ProgressionManager : MonoBehaviour
@@ -10,6 +7,8 @@ public class ProgressionManager : MonoBehaviour
     public static ProgressionManager Instance { get; private set; }
 
     public static event Action OnProgressionChanged;
+    /// A new tier. Menus are made again for this, not for every point earned, which took the button from under a press.
+    public static event Action OnLevelChanged;
 
     [Header("XP Curve")]
     public int baseXpPerLevel = 200;
@@ -41,16 +40,6 @@ public class ProgressionManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
         RefreshMaxLevel();
     }
-
-#if UNITY_EDITOR
-    private void Update()
-    {
-        if (Keyboard.current != null && Keyboard.current.nKey.wasPressedThisFrame)
-        {
-            AdvanceOneTier();
-        }
-    }
-#endif
 
     public int CurrentLevel => currentLevel;
     public int CurrentXp => currentXp;
@@ -173,6 +162,7 @@ public class ProgressionManager : MonoBehaviour
         currentXp = Mathf.Max(0, savedXp);
         UpdateLevelFromXp();
         NotifyProgressChanged();
+        OnLevelChanged?.Invoke();
     }
 
     public int GetXpRequiredForLevel(int level)
@@ -307,6 +297,8 @@ public class ProgressionManager : MonoBehaviour
         if (currentLevel > previousLevel)
         {
             SoundEffectController.Play(SoundEffectId.TierUp);
+            OnLevelChanged?.Invoke();
+            SaveManager.Changed();
         }
 
         NotifyProgressChanged();

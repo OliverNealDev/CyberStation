@@ -35,3 +35,4 @@ MonoBehaviour:
   connectingTrainChance: 0.2
   upfrontCost: 1900
   costPerMinute: 90
+  picture: {fileID: 21300000, guid: eaf320cf6701daaab1307e57284fca55, type: 3}

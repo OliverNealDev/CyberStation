@@ -159,12 +159,7 @@ public class TrainlineGlobeController : MonoBehaviour
             return;
         }
 
-        MaterialPropertyBlock propertyBlock = new MaterialPropertyBlock();
-        renderer.GetPropertyBlock(propertyBlock);
-        propertyBlock.SetColor("_BaseColor", ringColor);
-        propertyBlock.SetColor("_Color", ringColor);
-        propertyBlock.SetColor("_EmissionColor", ringColor);
-        renderer.SetPropertyBlock(propertyBlock);
+        Paint.All(renderer, ringColor, true);
     }
 
     private void SetTemplateVisible(bool isVisible)

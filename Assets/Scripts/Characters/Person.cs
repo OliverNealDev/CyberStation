@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using TMPro;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Serialization;
@@ -23,6 +22,9 @@ public abstract class Person : MonoBehaviour
     private float tickTimer = 0f;
 
     public Vector3 PreviousPosition;
+
+    /// What this one is drawn from, when Together draws everyone at once.
+    [System.NonSerialized] public Together.Part[] drawn;
 
     protected virtual void Awake()
     {
@@ -111,6 +113,7 @@ public abstract class Person : MonoBehaviour
         if (direction.sqrMagnitude > 0.0001f)
         {
             Quaternion targetRotation = Quaternion.LookRotation(direction.normalized);
+            if (Mathf.Abs(Quaternion.Dot(transform.rotation, targetRotation)) > 0.99999f) return;
             float appliedDeltaTime = deltaTime >= 0f ? deltaTime : Time.deltaTime;
             float maxDegreesDelta = Mathf.Max(0f, rotationSpeedDegreesPerSecond) * appliedDeltaTime;
             transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, maxDegreesDelta);

@@ -1,249 +1,201 @@
-using System.Collections;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
+/// The view of the station. It looks at one spot on the floor, from one side of eight, from near or far.
 public class OrthographicCameraController : MonoBehaviour
 {
+    public static OrthographicCameraController Instance;
+
     private Camera cam;
 
     [Header("Movement")]
     public float moveSpeed = 20f;
-    
+
     [Header("Rotation")]
     public float rotationTime = 0.15f;
-    private bool isRotating = false;
-    private Coroutine rotationCoroutine;
 
     [Header("Zoom Settings")]
     public float zoomSpeed = 2f;
-    public float minZoom = 5f; 
+    public float minZoom = 5f;
     public float maxZoom = 50f;
 
-    private Vector2 rightDragStartScreenPosition;
-    private Vector2 lastRightDragScreenPosition;
-    private float rightDragPlaneHeight;
-    private bool isTrackingRightDrag;
-    private bool isRightDragPanning;
+    private const float FloorHeight = 1f;
+    private const float Distance = 50f;
+    private const float RoomAroundStation = 16f;
 
-    private void Start()
+    private Vector3 pivot;
+    private float pitch, yaw, yawFrom, yawTo, turning = 1f, zoom;
+    private Bounds station;
+    private bool hasStation;
+
+    private Vector2 rightDragStart, rightDragLast;
+    private bool isTrackingRightDrag, isRightDragPanning;
+
+    /// What the view is looking at, from where, and how close: kept in the save.
+    public Vector4 View
     {
-        cam = GetComponent<Camera>();
-        if (cam == null)
+        get => new Vector4(pivot.x, pivot.z, yawTo, zoom);
+        set
         {
-            cam = Camera.main; 
+            pivot = new Vector3(value.x, FloorHeight, value.y);
+            yaw = yawFrom = yawTo = value.z;
+            turning = 1f;
+            zoom = Mathf.Clamp(value.w, minZoom, maxZoom);
+            Place();
+        }
+    }
+
+    private void Awake()
+    {
+        Instance = this;
+        cam = GetComponent<Camera>();
+        pitch = transform.eulerAngles.x;
+        yaw = yawFrom = yawTo = transform.eulerAngles.y;
+        zoom = cam.orthographicSize;
+        new Plane(Vector3.up, new Vector3(0f, FloorHeight, 0f)).Raycast(new Ray(transform.position, transform.forward), out float d);
+        pivot = transform.position + transform.forward * d;
+    }
+
+    private void OnEnable() => ExpansionManager.OnExpansionBuilt += MeasureStation;
+    private void OnDisable() => ExpansionManager.OnExpansionBuilt -= MeasureStation;
+    private void Start() => MeasureStation();
+
+    /// The view can't be lost in the dark: it stays on the floor there is, or just off its edge.
+    private void MeasureStation()
+    {
+        hasStation = false;
+        foreach (GameObject floor in GameObject.FindGameObjectsWithTag("BuildableFlooring"))
+        {
+            if (!floor.TryGetComponent(out Renderer r)) continue;
+            if (hasStation) station.Encapsulate(r.bounds); else station = r.bounds;
+            hasStation = true;
         }
     }
 
     private void Update()
     {
-        if (Keyboard.current == null || Mouse.current == null) return;
-
-        if (UIController.IsCameraInputBlockedByMenu)
+        if (!UIController.IsCameraInputBlockedByMenu)
         {
-            EndRightDragTracking();
-            CancelRotation();
-            return;
+            HandleKeys();
+            if (!Web.Touch) { HandleMousePan(); HandleZoom(); }
+        }
+        else
+        {
+            isTrackingRightDrag = isRightDragPanning = false;
         }
 
-        HandleMovement();
-        HandleMousePan();
-        HandleZoom();
-
-        if (!isRotating && !isRightDragPanning)
+        if (turning < 1f)
         {
-            HandleRotation();
+            turning = Mathf.Min(1f, turning + Time.unscaledDeltaTime / Mathf.Max(0.01f, rotationTime));
+            yaw = Mathf.Lerp(yawFrom, yawTo, turning * turning * (3f - 2f * turning));
         }
     }
 
-    private void HandleMovement()
+    private void LateUpdate() => Place();
+
+    private void Place()
+    {
+        if (hasStation)
+        {
+            pivot.x = Mathf.Clamp(pivot.x, station.min.x - RoomAroundStation, station.max.x + RoomAroundStation);
+            pivot.z = Mathf.Clamp(pivot.z, station.min.z - RoomAroundStation, station.max.z + RoomAroundStation);
+        }
+
+        // Upright, a phone would show a thin slice of the station, so it stands further back.
+        float upright = Mathf.Max(1f, 0.9f * Screen.height / Mathf.Max(1, Screen.width));
+        float half = zoom * upright * Mathf.Lerp(1f, 1.45f, Web.Opening);
+        cam.orthographicSize = half;
+
+        Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
+        transform.SetPositionAndRotation(pivot - rotation * Vector3.forward * Mathf.Max(Distance, half + 16f), rotation);
+    }
+
+    public void Turn(float angle)
+    {
+        yawFrom = yaw;
+        yawTo += angle;
+        turning = 0f;
+    }
+
+    /// Moves the view so that what was under one spot on the screen is now under another.
+    public void Slide(Vector2 from, Vector2 to)
+    {
+        pivot += Ground(from) - Ground(to);
+        Place();
+    }
+
+    /// Brings the view closer or further about one spot on the screen.
+    public void Pinch(float by, Vector2 about)
+    {
+        Vector3 before = Ground(about);
+        zoom = Mathf.Clamp(zoom * by, minZoom, maxZoom);
+        Place();
+        pivot += before - Ground(about);
+        Place();
+    }
+
+    public Vector3 Ground(Vector2 screenPosition)
+    {
+        PointerDragUtility.TryGetGroundPlanePoint(cam, screenPosition, out Vector3 point, FloorHeight);
+        return point;
+    }
+
+    private void HandleKeys()
     {
         float xInput = 0f;
         float zInput = 0f;
 
-        if (Keyboard.current.wKey.isPressed) zInput = 1f;
-        if (Keyboard.current.sKey.isPressed) zInput = -1f;
-        if (Keyboard.current.aKey.isPressed) xInput = -1f;
-        if (Keyboard.current.dKey.isPressed) xInput = 1f;
+        if (Input.GetKey(KeyCode.W)) zInput = 1f;
+        if (Input.GetKey(KeyCode.S)) zInput = -1f;
+        if (Input.GetKey(KeyCode.A)) xInput = -1f;
+        if (Input.GetKey(KeyCode.D)) xInput = 1f;
 
-        Vector3 forward = transform.forward;
-        forward.y = 0;
-        forward.Normalize();
-
-        Vector3 right = transform.right;
-        right.y = 0;
-        right.Normalize();
-
-        Vector3 moveDir = (forward * zInput + right * xInput).normalized;
-        transform.position += moveDir * moveSpeed * Time.deltaTime;
-    }
-
-    private void HandleRotation()
-    {
-        if (Keyboard.current.qKey.wasPressedThisFrame)
+        if (xInput != 0f || zInput != 0f)
         {
-            StartRotation(45f);
-        }
-        else if (Keyboard.current.eKey.wasPressedThisFrame)
-        {
-            StartRotation(-45f);
-        }
-    }
-
-    private void StartRotation(float angle)
-    {
-        CancelRotation();
-        rotationCoroutine = StartCoroutine(RotateAroundCenter(angle));
-    }
-
-    private IEnumerator RotateAroundCenter(float angle)
-    {
-        isRotating = true;
-
-        Plane groundPlane = new Plane(Vector3.up, Vector3.zero);
-        Ray ray = new Ray(transform.position, transform.forward);
-        
-        Vector3 pivotPoint;
-        if (groundPlane.Raycast(ray, out float distance))
-        {
-            pivotPoint = ray.GetPoint(distance);
-        }
-        else
-        {
-            pivotPoint = transform.position + transform.forward * 10f; 
+            pivot += Quaternion.Euler(0f, yaw, 0f) * new Vector3(xInput, 0f, zInput).normalized * (moveSpeed * Time.deltaTime);
         }
 
-        Quaternion startRot = transform.rotation;
-        Vector3 startPos = transform.position;
-        
-        Quaternion endRot = Quaternion.Euler(0, angle, 0) * startRot;
-        Vector3 offset = startPos - pivotPoint;
-        Vector3 endPos = pivotPoint + (Quaternion.Euler(0, angle, 0) * offset);
-
-        float elapsed = 0f;
-        while (elapsed < rotationTime)
+        if (turning >= 1f && !isRightDragPanning)
         {
-            elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / rotationTime);
-            
-            t = t * t * (3f - 2f * t);
-
-            transform.position = Vector3.Lerp(startPos, endPos, t);
-            transform.rotation = Quaternion.Lerp(startRot, endRot, t);
-            
-            yield return null;
+            if (Input.GetKeyDown(KeyCode.Q)) Turn(45f);
+            else if (Input.GetKeyDown(KeyCode.E)) Turn(-45f);
         }
-
-        transform.position = endPos;
-        transform.rotation = endRot;
-
-        rotationCoroutine = null;
-        isRotating = false;
-    }
-
-    private void CancelRotation()
-    {
-        if (rotationCoroutine != null)
-        {
-            StopCoroutine(rotationCoroutine);
-            rotationCoroutine = null;
-        }
-
-        isRotating = false;
     }
 
     private void HandleMousePan()
     {
-        if (Mouse.current.rightButton.wasPressedThisFrame)
+        Vector2 at = Input.mousePosition;
+
+        if (Input.GetMouseButtonDown(1))
         {
-            BeginRightDragTracking();
+            isTrackingRightDrag = !PointerUiUtility.IsPointerOverBlockingUi();
+            isRightDragPanning = false;
+            rightDragStart = rightDragLast = at;
         }
 
-        if (Mouse.current.rightButton.wasReleasedThisFrame)
+        if (!Input.GetMouseButton(1))
         {
-            EndRightDragTracking();
+            isTrackingRightDrag = isRightDragPanning = false;
             return;
         }
 
-        if (!isTrackingRightDrag)
-        {
-            return;
-        }
-
-        Vector2 currentMousePosition = Mouse.current.position.ReadValue();
-        if (!isRightDragPanning &&
-            !PointerDragUtility.HasExceededDragThreshold(rightDragStartScreenPosition, currentMousePosition))
-        {
-            return;
-        }
-
-        Camera activeCamera = cam != null ? cam : Camera.main;
-        if (activeCamera == null ||
-            !PointerDragUtility.TryGetGroundPlanePoint(activeCamera, lastRightDragScreenPosition, out Vector3 previousWorldPosition, rightDragPlaneHeight) ||
-            !PointerDragUtility.TryGetGroundPlanePoint(activeCamera, currentMousePosition, out Vector3 currentWorldPosition, rightDragPlaneHeight))
+        if (!isTrackingRightDrag || !isRightDragPanning && !PointerDragUtility.HasExceededDragThreshold(rightDragStart, at))
         {
             return;
         }
 
         isRightDragPanning = true;
-        Vector3 panOffset = previousWorldPosition - currentWorldPosition;
-        transform.position += panOffset;
-        lastRightDragScreenPosition = currentMousePosition;
-    }
-
-    private void BeginRightDragTracking()
-    {
-        if (PointerUiUtility.IsPointerOverBlockingUi())
-        {
-            EndRightDragTracking();
-            return;
-        }
-
-        Camera activeCamera = cam != null ? cam : Camera.main;
-        if (!PointerDragUtility.TryGetGroundPlanePoint(activeCamera, Mouse.current.position.ReadValue(), out Vector3 startWorldPosition))
-        {
-            EndRightDragTracking();
-            return;
-        }
-
-        isTrackingRightDrag = true;
-        isRightDragPanning = false;
-        rightDragStartScreenPosition = Mouse.current.position.ReadValue();
-        lastRightDragScreenPosition = rightDragStartScreenPosition;
-        rightDragPlaneHeight = startWorldPosition.y;
-    }
-
-    private void EndRightDragTracking()
-    {
-        isTrackingRightDrag = false;
-        isRightDragPanning = false;
+        Slide(rightDragLast, at);
+        rightDragLast = at;
     }
 
     private void HandleZoom()
     {
-        if (PointerUiUtility.IsPointerOverScrollableUi())
+        float scroll = Input.mouseScrollDelta.y;
+        if (Mathf.Abs(scroll) <= 0.01f || PointerUiUtility.IsPointerOverScrollableUi())
         {
             return;
         }
 
-        float scroll = Mouse.current.scroll.y.ReadValue();
-
-        if (Mathf.Abs(scroll) > 0.01f)
-        {
-            if (cam.orthographic)
-            {
-                float zoomAmount = scroll > 0 ? -zoomSpeed : zoomSpeed;
-                cam.orthographicSize = Mathf.Clamp(cam.orthographicSize + zoomAmount, minZoom, maxZoom);
-            }
-            else
-            {
-                Vector3 moveDir = transform.forward * (scroll > 0 ? 1 : -1);
-                Vector3 targetPos = transform.position + (moveDir * zoomSpeed);
-
-                if (targetPos.y >= minZoom && targetPos.y <= maxZoom)
-                {
-                    transform.position = targetPos;
-                }
-            }
-        }
+        zoom = Mathf.Clamp(zoom + (scroll > 0 ? -zoomSpeed : zoomSpeed), minZoom, maxZoom);
     }
 }

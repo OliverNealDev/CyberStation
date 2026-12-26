@@ -24,7 +24,7 @@ public class ExpansionMenuController : MonoBehaviour
     {
         UIController.OnDetailsViewUpdate += CheckButtonInteractabilities;
         ExpansionManager.OnExpansionBuilt += RefreshItemsAndSelection;
-        ProgressionManager.OnProgressionChanged += LoadItems;
+        ProgressionManager.OnLevelChanged += LoadItems;
         LoadItems();
         if (selectedExpansion != null) UpdateDetailView(selectedExpansion);
     }
@@ -33,7 +33,7 @@ public class ExpansionMenuController : MonoBehaviour
     {
         UIController.OnDetailsViewUpdate -= CheckButtonInteractabilities;
         ExpansionManager.OnExpansionBuilt -= RefreshItemsAndSelection;
-        ProgressionManager.OnProgressionChanged -= LoadItems;
+        ProgressionManager.OnLevelChanged -= LoadItems;
     }
 
     public void LoadItems()
@@ -54,9 +54,11 @@ public class ExpansionMenuController : MonoBehaviour
             }
 
             CreateButton(item);
+            if (selectedExpansion == null) selectedExpansion = item;
         }
 
         UIRuntimeListUtility.RefreshLayout(contentContainer);
+        if (selectedExpansion != null) UpdateDetailView(selectedExpansion);
     }
 
     private bool ShouldShowExpansion(Expansion data)

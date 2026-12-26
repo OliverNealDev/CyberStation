@@ -19,3 +19,4 @@ MonoBehaviour:
   staffPrefab: {fileID: 2991288983431714229, guid: 3e558a62844dd8f4abd32d2629b742c3, type: 3}
   hiringCost: 220
   salaryPerMinute: 18
+  picture: {fileID: 21300000, guid: bb0b3ce7f369818723ba5b6f02ac8241, type: 3}

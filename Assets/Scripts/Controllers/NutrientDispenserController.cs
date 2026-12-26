@@ -68,7 +68,7 @@ public class NutrientDispenserController : StationFacility, IPreviewInitializabl
     {
         if (cubeRenderer != null)
         {
-            cubeRenderer.material.color = activeFacilityColor;
+            Paint.All(cubeRenderer, activeFacilityColor);
             cubeRenderer.enabled = true;
         }
 
