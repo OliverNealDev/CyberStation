@@ -507,6 +507,9 @@ public class UIController : MonoBehaviour
         {
             buildController.ExitBuildModes();
         }
+
+        // The tier steps aside for a panel on a small screen, and has to come back.
+        Layout.Instance?.Arrange();
     }
 
     public void OpenTrainSelectionPopup()
