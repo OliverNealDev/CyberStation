@@ -61,6 +61,7 @@ public static class WebBuild
                 targetGroup = BuildTargetGroup.WebGL,
                 options = BuildOptions.CleanBuildCache | BuildOptions.DetailedBuildReport,
             });
+            foreach (var step in report.steps) foreach (var m in step.messages) if (m.type == LogType.Error || m.type == LogType.Exception || m.type == LogType.Assert) Debug.Log("WEBBUILD error in " + step.name + ": " + m.content);
             Debug.Log($"WEBBUILD {report.summary.result} {report.summary.totalErrors} errors in {report.summary.totalTime}");
             Sizes(report, folder);
             EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 1);
