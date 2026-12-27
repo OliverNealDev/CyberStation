@@ -28,6 +28,6 @@ Progression, money and staff call each other in a loop, so none of the three can
 
 ## Opening it
 
-Unity 6 (6000.6.7f1). The scene is `Assets/Scenes/MainStation.unity`. This is the `web` branch, the version that plays on [my site](https://oliverneal.dev/cyber-station.html): made for fingers as well as a mouse, and less than half the size. The build is `WebBuild.Run` in `Assets/Editor`. The original is on `main`.
+Unity 6 (6000.6.7f1). The scene is `Assets/Scenes/MainStation.unity`. This is the `web` branch, the version that plays on [my site](https://oliverneal.dev/cyber-station.html), less than half the size. The build is `WebBuild.Run` in `Assets/Editor`. The original is on `main`.
 
 Made by [Oliver Neal](https://oliverneal.dev).

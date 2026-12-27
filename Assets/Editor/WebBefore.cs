@@ -25,7 +25,7 @@ public static class WebBefore
             PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.FullWithStacktrace;
             PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Embedded;
         }
-        Font(); Pictures(); Touch(); Outward(); Bodies();
+        Font(); Pictures(); OlderInput(); Outward(); Bodies();
         foreach (var m in AssetDatabase.FindAssets("t:Material", new[] { "Assets/Materials" }).Select(id => AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(id))))
             if (m && !m.enableInstancing) { m.enableInstancing = true; EditorUtility.SetDirty(m); }
         var paths = AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/Prefabs" }).Select(AssetDatabase.GUIDToAssetPath).ToArray();
@@ -53,7 +53,7 @@ public static class WebBefore
         }
     }
 
-    /// Icons are shown a finger wide at most, and the ones on machines not much more.
+    /// Icons are never drawn more than a couple of hundred pixels wide.
     static void Pictures()
     {
         foreach (var path in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Textures" }).Select(AssetDatabase.GUIDToAssetPath))
@@ -68,7 +68,7 @@ public static class WebBefore
     }
 
     /// The newer input package and the interface system it brings along were a third of the scripts in the download. The older input does all this needs.
-    static void Touch()
+    static void OlderInput()
     {
         if (File.ReadAllText(MainScene).Contains("4f231c4fb786f3946a6b90b886c48677")) return;
         var scene = EditorSceneManager.OpenScene(MainScene);

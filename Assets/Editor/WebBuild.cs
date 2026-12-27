@@ -41,7 +41,7 @@ public static class WebBuild
             PlayerSettings.WebGL.wasm2023 = true;                                       // smaller and faster; Safari 16.4 and newer
             PlayerSettings.WebGL.initialMemorySize = 64;
             PlayerSettings.WebGL.memoryGrowthMode = WebGLMemoryGrowthMode.Geometric;
-            PlayerSettings.WebGL.maximumMemorySize = 512;                               // a phone's browser gives a page about 1.5 GB in all, and an old iPhone less
+            PlayerSettings.WebGL.maximumMemorySize = 2048;
             // A game's own steps first, if it has a class called WebBefore with a static Run.
             AppDomain.CurrentDomain.GetAssemblies().Select(x => x.GetType("WebBefore")).FirstOrDefault(x => x != null)?.GetMethod("Run")?.Invoke(null, null);
             Quiet();
@@ -88,7 +88,7 @@ public static class WebBuild
         AssetDatabase.SaveAssets();
     }
 
-    /// Music was exported at full quality, which is most of what a phone would have to fetch.
+    /// Music was exported at full quality, which is most of what there is to fetch.
     static void Audio()
     {
         foreach (var id in AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets" }))
@@ -173,19 +173,6 @@ public static class WebBuild
             .OrderByDescending(r => r.Size).Take(60);
         var lines = rows.Select(r => $"{r.Size / 1024,8} KB  {r.Key}").ToList();
 
-        // A phone can't read DXT, so those pictures are unpacked into four bytes a pixel. How much is that?
-        long phone = 0, all = 0; var big = new System.Collections.Generic.List<(long, string)>();
-        foreach (var path in report.packedAssets.SelectMany(p => p.contents).Where(c => typeof(Texture).IsAssignableFrom(c.type)).Select(c => c.sourceAssetPath).Distinct())
-        {
-            var t = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-            if (!t) continue;
-            long raw = (long)t.width * t.height * 4 * (t.mipmapCount > 1 ? 4 : 3) / 3;
-            all += raw;
-            if (t.format.ToString().StartsWith("DXT") || t.format.ToString().StartsWith("BC")) phone += raw;
-            big.Add((raw, $"{t.width}x{t.height} {t.format} {path}"));
-        }
-        lines.Insert(0, $"Textures unpacked: {all / 1048576} MB, of which {phone / 1048576} MB only because phones can't read DXT");
-        lines.AddRange(big.OrderByDescending(b => b.Item1).Take(20).Select(b => $"{b.Item1 / 1024,8} KB unpacked  {b.Item2}"));
         File.WriteAllLines(Path.Combine(folder, "sizes.txt"), lines);
     }
 }
