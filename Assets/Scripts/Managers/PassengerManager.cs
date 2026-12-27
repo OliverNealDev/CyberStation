@@ -2142,54 +2142,6 @@ public class PassengerManager : MonoBehaviour
         }
     }
 
-    /// Everyone who has a train to catch, for the save. People on their way out aren't worth keeping.
-    public void CaptureCrowd(List<PersonSaveData> crowd)
-    {
-        foreach (Passenger passenger in activePassengers)
-        {
-            if (passenger == null || passenger.assignedTrainService == null || passenger.assignedTrainService.trainData == null) continue;
-            Vector3 at = passenger.transform.position;
-            crowd.Add(new PersonSaveData
-            {
-                trainId = passenger.assignedTrainService.trainData.name,
-                x = Mathf.Round(at.x * 100f) / 100f,
-                z = Mathf.Round(at.z * 100f) / 100f,
-                turn = Mathf.Round(passenger.transform.eulerAngles.y),
-                onPlatform = passenger.currentMasterState == Passenger.passengerMasterStates.OnPlatform,
-                hasTicket = passenger.hasTicket,
-                evader = passenger.isTicketEvader,
-                hunger = passenger.needsHunger,
-                thirst = passenger.needsThirst,
-                energy = passenger.needsEnergy,
-                hygiene = passenger.needsHygiene
-            });
-        }
-    }
-
-    /// Puts back someone who was here when the station was saved. They decide for themselves what to do next.
-    public void RestorePassenger(TrainService service, PersonSaveData saved)
-    {
-        const float floorHeight = 1f;
-        if (service == null || !NavMesh.SamplePosition(new Vector3(saved.x, floorHeight, saved.z), out NavMeshHit hit, 4f, NavMesh.AllAreas)) return;
-
-        Passenger passenger = Instantiate(passengerPrefab, hit.position, Quaternion.Euler(0f, saved.turn, 0f), transform).GetComponent<Passenger>();
-        passenger.assignedTrainService = service;
-        passenger.hasTicket = saved.hasTicket;
-        passenger.isTicketEvader = saved.evader;
-        passenger.needsHunger = saved.hunger;
-        passenger.needsThirst = saved.thirst;
-        passenger.needsEnergy = saved.energy;
-        passenger.needsHygiene = saved.hygiene;
-        passenger.currentMasterState = saved.onPlatform ? Passenger.passengerMasterStates.OnPlatform : Passenger.passengerMasterStates.InStation;
-        RegisterPassenger(passenger);
-        if (saved.hasTicket) ApplyPassengerVisuals(passenger);
-
-        passenger.navAgent.avoidancePriority = Random.Range(50, 100);
-        passenger.navAgent.enabled = false;
-        SetPassengerTransformFromNavMeshPosition(passenger, hit.position);
-        EnablePassengerNavAgentAtCurrentPosition(passenger);
-    }
-
     public void RegisterPassenger(Passenger passenger)
     {
         if (!passenger.isRegistered)

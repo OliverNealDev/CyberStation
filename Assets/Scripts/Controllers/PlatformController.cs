@@ -15,10 +15,6 @@ public class PlatformController : MonoBehaviour
 
     private float spawnTimer = 120f;
     private int nextSlotToSpawn = 1;
-    private float spawnDistance = 1000f;
-
-    public float SpawnTimer => spawnTimer;
-    public int NextSlot => nextSlotToSpawn;
 
     public Sprite GetIcon()
     {
@@ -75,24 +71,9 @@ public class PlatformController : MonoBehaviour
 
             if (service != null)
             {
-                TrainManager.Instance.SpawnTrainService(service, spawnDistance);
+                TrainManager.Instance.SpawnTrainService(service);
             }
         }
-    }
-
-    /// Carries on from a save: when the next train is due, and one that was on its way in.
-    public void Restore(float timer, int nextSlot, int slotOnTrack, float distanceToGo)
-    {
-        SetNextSlotToSpawn(slotOnTrack);
-        spawnTimer = Mathf.Max(0f, timer);
-        if (slotOnTrack != 0 && !isOccupied)
-        {
-            spawnDistance = Mathf.Clamp(distanceToGo, 1f, 1000f);
-            SpawnNextTrain();
-            spawnDistance = 1000f;
-        }
-
-        SetNextSlotToSpawn(nextSlot);
     }
 
     private Train GetTrainInSlot(int slotIndex)

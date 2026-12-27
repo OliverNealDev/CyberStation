@@ -16,4 +16,10 @@ mergeInto(LibraryManager.library, {
   CyberStationWatch: function () {
     window.addEventListener("pagehide", function () { try { Module.SendMessage("SaveManager", "SaveNow"); } catch (e) {} });
   },
+  // Full screen belongs to the page around the game: the tick box in Settings shows its state and presses its button.
+  CyberStationIsFull: function () { return document.body.classList.contains("filled") ? 1 : 0; },
+  CyberStationSetFull: function (full) {
+    var button = document.getElementById("full");
+    if (button && !button.hidden && document.body.classList.contains("filled") != !!full) button.click();
+  },
 });

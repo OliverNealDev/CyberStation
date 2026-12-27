@@ -245,7 +245,7 @@ public class UIButtonSoundHook : MonoBehaviour, IPointerEnterHandler
 
     public void OnPointerEnter(PointerEventData eventData)
     {
-        if (Web.Touch || button == null || !button.IsInteractable())
+        if (button == null || !button.IsInteractable())
         {
             return;
         }

@@ -5,7 +5,7 @@ using TMPro;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Image))]
-public class ProgressionUnlockableView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
+public class ProgressionUnlockableView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
     [SerializeField] private Image iconImage;
     [SerializeField] private Image backgroundImage;
@@ -70,20 +70,20 @@ public class ProgressionUnlockableView : MonoBehaviour, IPointerEnterHandler, IP
 
     public void OnPointerEnter(PointerEventData eventData)
     {
-        if (!Web.Touch) Layout.Instance?.Tips.Show(GetHoverText(), (RectTransform)transform, this);
+        if (hoverText == null)
+        {
+            return;
+        }
+
+        string label = GetHoverText();
+        hoverText.text = label;
+        SetHoverVisible(!string.IsNullOrWhiteSpace(label));
     }
 
     public void OnPointerExit(PointerEventData eventData)
     {
-        if (!Web.Touch) Layout.Instance?.Tips.Hide(this);
+        SetHoverVisible(false);
     }
-
-    public void OnPointerClick(PointerEventData eventData)
-    {
-        if (Web.Touch) Layout.Instance?.Tips.Show(GetHoverText(), (RectTransform)transform, this, 3f);
-    }
-
-    private void OnDisable() => Layout.Instance?.Tips.Hide(this);
 
     private string GetHoverText()
     {

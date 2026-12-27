@@ -30,10 +30,9 @@ public class SaveManager : MonoBehaviour
     private bool hasAttemptedInitialLoad;
     private bool isApplyingSave;
 
-    private readonly Dictionary<string, GameObject> litterByName = new Dictionary<string, GameObject>();
     private float saveAt = -1f;
 
-    /// The station is there, from the save or as a new player finds it.
+    /// The station is there, from the save or empty for a new player.
     public static bool IsStationReady { get; private set; }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -145,11 +144,10 @@ public class SaveManager : MonoBehaviour
         hasAttemptedInitialLoad = true;
         initialLoadRoutine = null;
 
-        // A new player starts on a small station that already runs. It was bought with the money the game always started with,
-        // and everything in it can be sold back for what it cost.
-        GameSaveData saveData = Parse(CyberStationRead()) ?? Parse(Resources.Load<TextAsset>("Opening")?.text);
+        GameSaveData saveData = Parse(CyberStationRead());
         if (saveData == null)
         {
+            Floor.Cut();
             IsStationReady = true;
             yield break;
         }
@@ -159,12 +157,6 @@ public class SaveManager : MonoBehaviour
         ApplyCoreState(saveData);
         RestoreExpansions(saveData);
         RestorePlacedBuildables(saveData);
-        if (saveData.zoom > 0f && OrthographicCameraController.Instance != null)
-        {
-            OrthographicCameraController.Instance.View = new Vector4(saveData.viewX, saveData.viewZ, saveData.viewTurn, saveData.zoom);
-        }
-
-        Guide.Learnt = saveData.learnt;
 
         yield return null;
 
@@ -178,8 +170,6 @@ public class SaveManager : MonoBehaviour
         yield return null;
 
         RestoreStaffState(saveData);
-        RestoreLitter(saveData);
-        RestoreCrowd(saveData);
 
         isApplyingSave = false;
         saveAt = -1f;
@@ -202,52 +192,6 @@ public class SaveManager : MonoBehaviour
         {
             Debug.LogError($"SaveManager couldn't read the save: {exception.Message}");
             return null;
-        }
-    }
-
-    private void RestoreCrowd(GameSaveData saveData)
-    {
-        if (saveData.crowd == null) return;
-
-        foreach (PersonSaveData person in saveData.crowd)
-        {
-            PassengerManager.Instance.RestorePassenger(TrainManager.Instance.GetServiceByTrain(ResolveTrain(person.trainId)), person);
-        }
-    }
-
-    private void RestoreLitter(GameSaveData saveData)
-    {
-        if (saveData.litter == null) return;
-
-        CacheLitter();
-        foreach (LitterSaveData piece in saveData.litter)
-        {
-            if (litterByName.TryGetValue(piece.kind, out GameObject prefab))
-            {
-                Instantiate(prefab, piece.position, Quaternion.Euler(0f, piece.turn, 0f));
-            }
-        }
-    }
-
-    /// Litter comes from the machines that sell it.
-    private void CacheLitter()
-    {
-        if (litterByName.Count > 0) return;
-
-        CacheBuildables();
-        foreach (ObjectBuildable buildable in buildablesById.Values)
-        {
-            if (buildable.prefab == null || !buildable.prefab.TryGetComponent(out StationFacility facility)) continue;
-
-            foreach (GameObject prefab in facility.potentialLitterPrefabs)
-            {
-                if (prefab != null) litterByName[prefab.name] = prefab;
-            }
-
-            if (facility is HydratingObeliskController obelisk && obelisk.puddleLitterPrefab != null)
-            {
-                litterByName[obelisk.puddleLitterPrefab.name] = obelisk.puddleLitterPrefab;
-            }
         }
     }
 
@@ -508,13 +452,6 @@ public class SaveManager : MonoBehaviour
 
             TrainManager.Instance.AssignTrainToPlatformSlot(train, platform, assignmentData.slotIndex);
         }
-
-        if (saveData.platforms == null) return;
-
-        foreach (PlatformSaveData saved in saveData.platforms)
-        {
-            TrainManager.Instance.GetPlatformByNumber(saved.platformNumber)?.Restore(saved.timer, saved.nextSlot, saved.slotOnTrack, saved.distance);
-        }
     }
 
     private void RestoreStaffState(GameSaveData saveData)
@@ -548,34 +485,8 @@ public class SaveManager : MonoBehaviour
         GameSaveData saveData = new GameSaveData
         {
             money = EconomyManager.Instance.money,
-            currentXp = ProgressionManager.Instance.CurrentXp,
-            learnt = Guide.Learnt
+            currentXp = ProgressionManager.Instance.CurrentXp
         };
-
-        if (OrthographicCameraController.Instance != null)
-        {
-            Vector4 view = OrthographicCameraController.Instance.View;
-            saveData.viewX = view.x;
-            saveData.viewZ = view.y;
-            saveData.viewTurn = Mathf.Repeat(view.z, 360f);
-            saveData.zoom = view.w;
-        }
-
-        PassengerManager.Instance.CaptureCrowd(saveData.crowd);
-
-        if (JanitorCoordinator.Instance != null)
-        {
-            foreach (Litter piece in JanitorCoordinator.Instance.allLitter)
-            {
-                if (piece == null) continue;
-                saveData.litter.Add(new LitterSaveData
-                {
-                    kind = piece.name.Replace("(Clone)", ""),
-                    position = piece.transform.position,
-                    turn = piece.transform.eulerAngles.y
-                });
-            }
-        }
 
         for (int i = 0; i < ExpansionManager.Instance.builtExpansions.Count; i++)
         {
@@ -629,20 +540,6 @@ public class SaveManager : MonoBehaviour
 
             AddTrainAssignment(saveData.trainAssignments, platform.trainInSlot1, platform.platformNumber, 1);
             AddTrainAssignment(saveData.trainAssignments, platform.trainInSlot2, platform.platformNumber, 2);
-
-            PlatformSaveData saved = new PlatformSaveData
-            {
-                platformNumber = platform.platformNumber,
-                timer = platform.SpawnTimer,
-                nextSlot = platform.NextSlot
-            };
-            foreach (TrainService service in TrainManager.Instance.activeTrainServices)
-            {
-                if (service.assignedPlatform != platform || service.physicalTrainInstance == null) continue;
-                saved.slotOnTrack = service.trainData == platform.trainInSlot2 ? 2 : 1;
-                saved.distance = service.physicalTrainInstance.DistanceToGo;
-            }
-            saveData.platforms.Add(saved);
         }
 
         for (int i = 0; i < StaffManager.Instance.hiredStaff.Count; i++)
@@ -809,29 +706,6 @@ public class SaveManager : MonoBehaviour
         public List<string> unlockedTrainIds = new List<string>();
         public List<TrainAssignmentSaveData> trainAssignments = new List<TrainAssignmentSaveData>();
         public List<StaffSaveData> hiredStaff = new List<StaffSaveData>();
-        public List<PlatformSaveData> platforms = new List<PlatformSaveData>();
-        public List<PersonSaveData> crowd = new List<PersonSaveData>();
-        public List<LitterSaveData> litter = new List<LitterSaveData>();
-        public float viewX, viewZ, viewTurn, zoom;
-        public int learnt;
-    }
-
-    [Serializable]
-    private class PlatformSaveData
-    {
-        public int platformNumber;
-        public float timer;
-        public int nextSlot;
-        public int slotOnTrack;
-        public float distance;
-    }
-
-    [Serializable]
-    private class LitterSaveData
-    {
-        public string kind;
-        public Vector3 position;
-        public float turn;
     }
 
     [Serializable]
@@ -862,12 +736,4 @@ public class SaveManager : MonoBehaviour
         public Vector3 position;
         public float rotationY;
     }
-}
-
-[Serializable]
-public class PersonSaveData
-{
-    public string trainId;
-    public float x, z, turn;
-    public bool onPlatform, hasTicket, evader, hunger, thirst, energy, hygiene;
 }

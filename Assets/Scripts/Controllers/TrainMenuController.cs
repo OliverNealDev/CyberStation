@@ -70,13 +70,9 @@ public class TrainMenuController : MonoBehaviour
             }
 
             CreateButton(item);
-            // Opens on one that can still be bought.
-            if (selectedTrain == null && !TrainManager.Instance.unlockedTrains.Contains(item)) selectedTrain = item;
         }
 
-        if (selectedTrain == null) selectedTrain = trains[0];
         UIRuntimeListUtility.RefreshLayout(contentContainer);
-        if (selectedTrain != null) UpdateDetailView(selectedTrain);
     }
 
     private void CreateButton(Train data)

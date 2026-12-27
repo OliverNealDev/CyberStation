@@ -90,35 +90,18 @@ public class BuildMenuController : MonoBehaviour
         
         Button btnComp = newButton.GetComponent<Button>();
         btnComp.onClick.AddListener(() => OnItemButtonClicked(data));
-
-        Layout.Line(newButton.transform, "Name", data.objectName);
-        Layout.Line(newButton.transform, "Note", data.description);
-        Layout.Line(newButton.transform, "Cost", "$" + BuildController.GetBuildCost(data));
-        buttons[data] = (RectTransform)newButton.transform;
     }
-
-    private readonly System.Collections.Generic.Dictionary<ObjectBuildable, RectTransform> buttons = new System.Collections.Generic.Dictionary<ObjectBuildable, RectTransform>();
-    public RectTransform ButtonFor(ObjectBuildable data) => buttons.TryGetValue(data, out RectTransform button) ? button : null;
     
     private void OnItemButtonClicked(ObjectBuildable data)
     {
         selectedBuildItem = data;
         BuildController.Instance.ChangePreviewObject(data);
         UpdateDetailView(data);
-        if (Web.Touch)
-        {
-            UIController.Instance.StartPlacing();
-            BuildController.Instance.StartNear(Layout.Instance.Middle);
-        }
     }
     
     private void UpdateDetailView(ObjectBuildable data)
     {
-        if (detailIcon)
-        {
-            detailIcon.sprite = data.GetIcon();
-            detailIcon.enabled = true;
-        }
+        if (detailIcon) detailIcon.sprite = data.GetIcon();
         if (detailName) detailName.text = data.objectName;
         if (detailDescription) detailDescription.text = data.description;
         if (detailCost) detailCost.text = "$" + BuildController.GetBuildCost(data);
@@ -151,7 +134,6 @@ public class BuildMenuController : MonoBehaviour
         BuildController.Instance.isBuildingMode = false;
         BuildController.Instance.isDemolishMode = true;
         SyncModeUi();
-        if (Web.Touch) UIController.Instance.StartPlacing();
     }
 
     public void ToggleDecorationOverlay()
@@ -163,7 +145,6 @@ public class BuildMenuController : MonoBehaviour
 
         BuildController.Instance.ToggleDecorationOverlay();
         SyncModeUi();
-        if (Web.Touch) UIController.Instance.StartPlacing();
     }
 
     private void SyncModeUi()

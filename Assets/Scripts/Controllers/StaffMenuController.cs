@@ -61,11 +61,9 @@ public class StaffMenuController : MonoBehaviour
             }
 
             CreateButton(staffMember);
-            if (selectedStaff == null) selectedStaff = staffMember;
         }
 
         UIRuntimeListUtility.RefreshLayout(contentContainer);
-        if (selectedStaff != null) UpdateDetailView(selectedStaff);
     }
 
     private void CreateButton(StaffMember data)

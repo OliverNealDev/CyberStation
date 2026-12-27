@@ -43,9 +43,6 @@ public class TrainController : MonoBehaviour, IPreviewInitializable
         if (trainStopPoint != null)
         {
             transform.rotation = trainStopPoint.rotation;
-
-            // One that starts part of the way in is already slowing down.
-            currentSpeed = Mathf.Min(currentSpeed, Mathf.Sqrt(2f * deceleration * Vector3.Distance(transform.position, trainStopPoint.position)));
         }
 
         InitializeRuntimeVisuals();
@@ -130,11 +127,6 @@ public class TrainController : MonoBehaviour, IPreviewInitializable
                 break;
         }
     }
-
-    /// How far it still has to come, or a little way off if it has already been.
-    public float DistanceToGo => currentState == trainStates.Approaching && trainStopPoint != null
-        ? Vector3.Distance(transform.position, trainStopPoint.position)
-        : 60f;
 
     public bool IsAtStation()
     {

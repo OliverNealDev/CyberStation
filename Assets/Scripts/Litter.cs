@@ -9,14 +9,11 @@ public class Litter : MonoBehaviour
     [SerializeField] private float manualCleanHoldDuration = 3f;
     [SerializeField] private float manualCleanShrinkDuration = 0.2f;
     [SerializeField] private float manualCleanMaxCursorDistance = 4f;
+    [SerializeField] private string hoverPromptText = "[LMB] Hold";
     [SerializeField] private string activePromptText = "Cleaning...";
     [SerializeField] private float hoverPromptHeight = 1.1f;
     [SerializeField] private float fallbackColliderRadius = 0.7f;
 
-    /// A player has cleaned one up themselves.
-    public static event System.Action CleanedByHand;
-
-    private float remindUntil;
     private static Litter hoveredLitter;
     private static int hoveredLitterFrame = -1;
     private static Litter heldLitter;
@@ -47,14 +44,9 @@ public class Litter : MonoBehaviour
     private void Update()
     {
         bool isHeldByPlayer = !isCleaning && IsHeldByPlayer();
-        bool isHovered = !isCleaning && (Web.Touch ? Time.unscaledTime < remindUntil : IsHoveredByPlayer());
+        bool isHovered = !isCleaning && IsHoveredByPlayer();
 
-        if (Web.Touch && Hand.Cleaning == this && !isCleaning && IsCursorWithinManualCleanDistance())
-        {
-            heldLitter = this;
-            isHeldByPlayer = true;
-        }
-        else if (!Web.Touch && !isHeldByPlayer && isHovered && Hand.Down)
+        if (!isHeldByPlayer && isHovered && Input.GetMouseButtonDown(0))
         {
             heldLitter = this;
             isHeldByPlayer = true;
@@ -70,14 +62,13 @@ public class Litter : MonoBehaviour
             return;
         }
 
-        if (isHeldByPlayer)
+        if (isHeldByPlayer && Input.GetMouseButton(0))
         {
             heldCleanTime += Time.deltaTime;
             ShowActivePrompt(heldCleanTime);
             if (heldCleanTime >= manualCleanHoldDuration)
             {
                 BeginCleanup(manualCleanShrinkDuration);
-                CleanedByHand?.Invoke();
             }
         }
         else
@@ -157,28 +148,6 @@ public class Litter : MonoBehaviour
         Destroy(gameObject);
     }
 
-    /// The piece a finger landing here means, if any: litter is small, so near enough counts.
-    public static Litter Near(Vector2 screenPosition, float reach)
-    {
-        Litter best = null;
-        if (JanitorCoordinator.Instance == null || Camera.main == null) return null;
-        foreach (Litter litter in JanitorCoordinator.Instance.allLitter)
-        {
-            if (litter == null || litter.isCleaning) continue;
-            float distance = Vector2.Distance(screenPosition, Camera.main.WorldToScreenPoint(litter.transform.position));
-            if (distance >= reach) continue;
-            reach = distance;
-            best = litter;
-        }
-        return best;
-    }
-
-    /// Its own words are showing.
-    public bool IsPrompting => hoverPromptRoot != null && hoverPromptRoot.activeSelf;
-
-    /// Tapped, not held: say so.
-    public void Remind() => remindUntil = Time.unscaledTime + 1.5f;
-
     private bool IsHoveredByPlayer()
     {
         RefreshHoveredLitter();
@@ -192,7 +161,7 @@ public class Litter : MonoBehaviour
             return false;
         }
 
-        if (!(Web.Touch ? Hand.Cleaning == this : Hand.Held) || !IsCursorWithinManualCleanDistance())
+        if (!Input.GetMouseButton(0) || !IsCursorWithinManualCleanDistance())
         {
             heldLitter = null;
             return false;
@@ -214,7 +183,7 @@ public class Litter : MonoBehaviour
             return true;
         }
 
-        Ray cursorRay = Camera.main.ScreenPointToRay(Hand.At);
+        Ray cursorRay = Camera.main.ScreenPointToRay(Input.mousePosition);
         Vector3 litterPoint = GetManualCleanAnchorPoint();
         Vector3 rayToPoint = litterPoint - cursorRay.origin;
         float projectedDistance = Mathf.Max(0f, Vector3.Dot(rayToPoint, cursorRay.direction));
@@ -264,7 +233,7 @@ public class Litter : MonoBehaviour
             return;
         }
 
-        Ray ray = Camera.main.ScreenPointToRay(Hand.At);
+        Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);
         if (Physics.Raycast(ray, out RaycastHit hit))
         {
             hoveredLitter = hit.collider.GetComponentInParent<Litter>();
@@ -357,7 +326,7 @@ public class Litter : MonoBehaviour
     {
         if (hoverPrompt != null)
         {
-            hoverPrompt.ShowIdle(TaskProgressBarController.HoldText);
+            hoverPrompt.ShowIdle(hoverPromptText);
         }
     }
 
@@ -387,10 +356,7 @@ public class Litter : MonoBehaviour
             return false;
         }
 
-        // Clear of the finger that's holding it.
-        if (Web.Touch) screenPoint.y = Mathf.Max(screenPoint.y, Hand.At.y * (Hand.Cleaning == this ? 1f : 0f)) + 58f * Web.Px;
         hoverPromptRect.position = screenPoint;
-        hoverPromptRect.localScale = Vector3.one * Layout.PromptScale;
         return true;
     }
 

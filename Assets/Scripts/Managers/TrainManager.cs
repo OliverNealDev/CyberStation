@@ -129,7 +129,7 @@ public class TrainManager : MonoBehaviour
         return null;
     }
 
-    public bool SpawnTrainService(TrainService service, float distance = 1000f)
+    public bool SpawnTrainService(TrainService service)
     {
         if (service == null || service.trainData == null || service.assignedPlatform == null || service.assignedPlatform.trainStopPoint == null)
         {
@@ -144,7 +144,7 @@ public class TrainManager : MonoBehaviour
         }
 
         PlatformController platform = service.assignedPlatform;
-        Vector3 spawnPosition = platform.trainStopPoint.position - (platform.trainStopPoint.forward * distance);
+        Vector3 spawnPosition = platform.trainStopPoint.position - (platform.trainStopPoint.forward * 1000f);
         GameObject trainInstance = Instantiate(trainPrefab, spawnPosition, platform.trainStopPoint.rotation);
         TrainController controller = trainInstance.GetComponent<TrainController>();
 

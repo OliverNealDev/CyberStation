@@ -54,11 +54,9 @@ public class ExpansionMenuController : MonoBehaviour
             }
 
             CreateButton(item);
-            if (selectedExpansion == null) selectedExpansion = item;
         }
 
         UIRuntimeListUtility.RefreshLayout(contentContainer);
-        if (selectedExpansion != null) UpdateDetailView(selectedExpansion);
     }
 
     private bool ShouldShowExpansion(Expansion data)

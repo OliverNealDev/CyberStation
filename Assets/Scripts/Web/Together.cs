@@ -34,6 +34,8 @@ public class Together : MonoBehaviour
         var g = new GameObject("Together");
         DontDestroyOnLoad(g);
         instance = g.AddComponent<Together>();
+        // Starting over makes the scene again, empty.
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += (scene, how) => { instance.passing.Clear(); Changed(); };
     }
 
     /// Something was built or taken down.
