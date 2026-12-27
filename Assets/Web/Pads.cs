@@ -221,7 +221,7 @@ public class Pad : Graphic, IPointerDownHandler, IPointerUpHandler
         r.anchorMin = r.anchorMax = new Vector2(left ? 0 : 1, 0); r.pivot = new Vector2(.5f, .5f);
         r.sizeDelta = Vector2.one * size * px;
         r.anchoredPosition = new Vector2(left ? i.x - at.x * px : -i.z - at.x * px, i.w + at.y * px);
-        if (text) text.fontSize = 14 * px;
+        if (text) { text.fontSize = 14 * px; text.color = Color.Lerp(Color.white, new Color(.05f, .05f, .055f), lit); }
         if (drawnPx != px) { drawnPx = px; SetVerticesDirty(); }
         float to = Held ? 1 : 0;
         if (lit != to) { lit = Mathf.MoveTowards(lit, to, Time.unscaledDeltaTime * 12); SetVerticesDirty(); }
@@ -243,7 +243,7 @@ public class Pad : Graphic, IPointerDownHandler, IPointerUpHandler
         vh.Clear();
         float px = Web.Px, R = size / 2 * px, s = 1.2f * px;
         Pads.Ring(vh, Vector2.zero, 0, R, new Color32(0, 0, 0, 130), s);   // dark enough to read the label on a white floor
-        if (lit > 0) Pads.Ring(vh, Vector2.zero, 0, R, new Color32(255, 255, 255, (byte)(64 * lit)), s);
+        if (lit > 0) Pads.Ring(vh, Vector2.zero, 0, R, new Color32(255, 255, 255, (byte)(215 * lit)), s);
         float edge = (fill >= 0 ? 5 : 2) * px;
         Pads.Ring(vh, Vector2.zero, R - edge, R, new Color32(255, 255, 255, (byte)(fill >= 0 ? 70 : 190)), s);
         if (fill > 0) Pads.Ring(vh, Vector2.zero, R - edge, R, FillColour, s, fill);

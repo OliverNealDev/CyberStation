@@ -40,8 +40,8 @@ public class Web : MonoBehaviour
     /// The page has just stopped the game: a pause, a hidden tab, or closing. A phone may never bring it back, so save here.
     public static event Action Held;
     /// True while the page has the game stopped, or is showing how a run ended.
-    public static bool Stopped => held || ended;
-    static bool ended;
+    public static bool Stopped => held && !back || ended;
+    static bool ended, back;
 
     static bool held, ready, still = true;
     static float speed = 1;
@@ -96,8 +96,9 @@ public class Web : MonoBehaviour
     [Preserve] public void SetTouch(int on) { bool t = on == 1; if (t == Touch) return; Touch = t; TouchChanged?.Invoke(t); }
     [Preserve] public void SetHeld(int on)
     {
-        held = on == 1; Apply(); AudioListener.pause = held;
-        if (held) { Held?.Invoke(); PlayerPrefs.Save(); }
+        // 2: carrying on in a moment. The clock still waits, but the controls are back for a thumb to find.
+        held = on > 0; back = on == 2; Apply(); AudioListener.pause = held;
+        if (on == 1) { Held?.Invoke(); PlayerPrefs.Save(); }
     }
     [Preserve] public void SetSound(int on) { AudioListener.volume = on; }
 }

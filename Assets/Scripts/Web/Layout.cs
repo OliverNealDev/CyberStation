@@ -242,8 +242,9 @@ public class Layout : MonoBehaviour
         }
         else
         {
-            const float step = 44, half = 56;
-            float settings = W - Mathf.Max(toolsWide, R) - step / 2 - 2;
+            // On the narrowest phones they stand a little closer, or the first would be off the edge.
+            float edge = Mathf.Max(toolsWide, R), half = W < 600 ? 48 : 56, step = Mathf.Min(44, (W - edge - L - half * 2 - 4) / 8);
+            float settings = W - edge - step / 2 - 2;
             float x = Mathf.Min(W / 2, settings - step / 2 - half - right.Length * step);
             Box(money.rectTransform, x - half, mid - 17, half * 2, 34); Write(money, 23, TextAlignmentOptions.Center);
             float at = x - half - step / 2;
@@ -364,8 +365,8 @@ public class Layout : MonoBehaviour
         shut.SetAsLastSibling();
     }
 
-    /// A list that scrolls: this many across, each this tall.
-    float Grid(ScrollRect s, Rect at, int across, float tallness, float gap, Color? back = null)
+    /// A list that scrolls: this many across, each this tall, or each row as tall as it's told.
+    float Grid(ScrollRect s, Rect at, int across, float tallness, float gap, Color? back = null, float[] rowsTall = null)
     {
         Box((RectTransform)s.transform, at.x, at.y, at.width, at.height);
         if (back is Color c && s.TryGetComponent(out Image im)) im.color = c;
@@ -379,6 +380,7 @@ public class Layout : MonoBehaviour
         int n = list.childCount;
         if (grid)
         {
+            grid.enabled = rowsTall == null;
             grid.startCorner = GridLayoutGroup.Corner.UpperLeft; grid.startAxis = GridLayoutGroup.Axis.Horizontal; grid.childAlignment = TextAnchor.UpperLeft;
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount; grid.constraintCount = across;
             grid.cellSize = new Vector2(wide, tallness); grid.spacing = Vector2.one * gap;
@@ -387,6 +389,15 @@ public class Layout : MonoBehaviour
         if (list.TryGetComponent(out ContentSizeFitter f)) f.enabled = false;
         int rows = (n + across - 1) / across;
         float high = gap + rows * (tallness + gap);
+        if (rowsTall != null)
+        {
+            high = gap;
+            for (int i = 0; i < n; i++)
+            {
+                Box((RectTransform)list.GetChild(i), gap + i % across * (wide + gap), high, wide, rowsTall[i / across]);
+                if (i % across == across - 1 || i == n - 1) high += rowsTall[i / across] + gap;
+            }
+        }
         float from = list.anchoredPosition.y;
         list.anchorMin = new Vector2(0, 1); list.anchorMax = new Vector2(1, 1); list.pivot = new Vector2(.5f, 1); list.localScale = Vector3.one;
         list.sizeDelta = new Vector2(0, high);
@@ -440,13 +451,14 @@ public class Layout : MonoBehaviour
         var picture = In(v, "Icon"); var name_ = In(v, "Name"); var words = In(v, "Description"); var cost = In(v, "CostPerMinute");
         var b = In(v, buy); var e = end == null ? null : In(v, end);
         Fill(picture);
-        float w = side.width, h = side.height, p = 10;
+        bool brief = side.height < 250 && !tall;
+        float w = side.width, h = side.height, p = brief ? 8 : 10;
         if (tall || low)
         {
-            float pic = 64;
+            float pic = brief ? 44 : 64, top = p + (pic - 54) / 2;      // on a short screen the picture gives way to the words
             Box(In(picture, "IconBackgroundPanel"), p, p, pic, pic); Box(In(picture, "Icon"), p + 2, p + 2, pic - 4, pic - 4);
-            Box(name_, p * 2 + pic, p + 6, w - pic - p * 3, 26); Write(name_.GetComponent<TMP_Text>(), 19, TextAlignmentOptions.Left);
-            if (cost) { Box(cost, p * 2 + pic, p + 34, w - pic - p * 3, 20); Write(cost.GetComponent<TMP_Text>(), 15, TextAlignmentOptions.Left, false, Soft); }
+            Box(name_, p * 2 + pic, top, w - pic - p * 3, 26); Write(name_.GetComponent<TMP_Text>(), 19, TextAlignmentOptions.Left);
+            if (cost) { Box(cost, p * 2 + pic, top + 28, w - pic - p * 3, 20); Write(cost.GetComponent<TMP_Text>(), 15, TextAlignmentOptions.Left, false, Soft); }
             float end_ = e ? 104 : 0;
             Box(words, p, p + pic + 8, w - p * 2, h - pic - 48 - p * 3 - 8); Write(words.GetComponent<TMP_Text>(), 14, TextAlignmentOptions.TopLeft, true, Soft);
             if (e) Box(e, p, h - 48 - p, end_ - 6, 48);
@@ -454,7 +466,7 @@ public class Layout : MonoBehaviour
         }
         else
         {
-            float pic = 150, y = p;
+            float pic = Mathf.Clamp(h - 272, 60, 150), y = p;
             Box(In(picture, "IconBackgroundPanel"), (w - pic) / 2, y, pic, pic); Box(In(picture, "Icon"), (w - pic) / 2 + 4, y + 4, pic - 8, pic - 8); y += pic + 8;
             Box(name_, p, y, w - p * 2, 28); Write(name_.GetComponent<TMP_Text>(), 22, TextAlignmentOptions.Center); y += 34;
             if (e) { Box(e, p + 30, y, w - p * 2 - 60, 36); y += 46; }
@@ -471,7 +483,10 @@ public class Layout : MonoBehaviour
         var s = In(panel, "Scroll View").GetComponent<ScrollRect>();
         float row = low || tall ? 92 : 132;
         bool choosing = ui.trainSelectionPopup.activeSelf;
-        Rect r = Sheet(panel, "Platforms", low ? 560 : 640, low ? 400 : Mathf.Max(choosing ? 460 : 0, 64 + s.content.childCount * (row + 4)));
+        var ps = ui.trainSelectionPopup.GetComponentInChildren<ScrollRect>(true);
+        int across = tall ? 3 : 4; float each = low || tall ? 104 : 150;
+        float choice = choosing ? 66 + (ps.content.childCount + across - 1) / across * (each + 4) : 0;
+        Rect r = Sheet(panel, "Platforms", low ? 560 : 640, low ? 400 : Mathf.Max(choice, 64 + s.content.childCount * (row + 4)));
         Rows(s, r, row);
         foreach (RectTransform item in s.content)
         {
@@ -490,12 +505,10 @@ public class Layout : MonoBehaviour
         float head = low ? 44 : 52;
         var title = In(popup, "SelectTrainText"); Box(title, 16, 0, size.x - head - 24, head); Write(title.GetComponent<TMP_Text>(), low || tall ? 19 : 26, TextAlignmentOptions.Left);
         CloseAt(In(popup, "CloseButton"), size.x, head);
-        var ps = popup.GetComponentInChildren<ScrollRect>(true);
         var at = new Rect(6, head, size.x - 12, size.y - head - 6);
-        int across = tall ? 3 : 4;
         float cell = (at.width - 4 * (across + 1)) / across;
-        cell = Grid(ps, at, across, Mathf.Min(cell, low || tall ? 104 : 150), 4, Grey);
-        float icon = Mathf.Min(cell, low || tall ? 104 : 150) - 14;
+        cell = Grid(ps, at, across, Mathf.Min(cell, each), 4, Grey);
+        float icon = Mathf.Min(cell, each) - 14;
         foreach (RectTransform item in ps.content) if (item.childCount > 0 && item.GetChild(0).GetComponent<Image>()) Middle_((RectTransform)item.GetChild(0), icon, icon);
         popup.SetAsLastSibling();
     }
@@ -674,19 +687,33 @@ public class Layout : MonoBehaviour
         if (touch)
         {
             // Rows with the name, what it does and its price, since there's no pointing at a picture to find out.
-            Rect r = Sheet(panel, "Build", 800, tall ? 540 : low ? 400 : 66 + (s.content.childCount + 1) / 2 * 68);
-            v.gameObject.SetActive(false); if (turn) turn.gameObject.SetActive(false);
-            float head = low ? 44 : 52, w = ((RectTransform)panel.transform).sizeDelta.x;
-            Icon(wreck.GetComponent<Button>(), w - head * 2 - 22, head / 2, 26, 44); Icon(light.GetComponent<Button>(), w - head - 22, head / 2, 26, 44);
-            Grid(s, r, tall ? 1 : 2, 64, 4, Grey);
-            float cell = (r.width - 4 * (tall ? 2 : 3)) / (tall ? 1 : 2);
-            foreach (RectTransform item in s.content)
+            // Each is as tall as its description needs, and the panel no taller than the list.
+            int columns = tall ? 1 : 2;
+            float head = low ? 44 : 52, gap = 4, most = tall ? 540 : low ? 400 : H;
+            Rect r = Sheet(panel, "Build", 800, most);
+            float cell = (r.width - gap * (columns + 1)) / columns, wide = cell - 68 - 66, all = gap;
+            var rows = new float[(s.content.childCount + columns - 1) / columns];
+            for (int i = 0; i < s.content.childCount; i++)
             {
-                Middle_(In(item, "Icon"), 0, 0); Box(In(item, "Icon"), 4, 4, 56, 56);
-                Lines(item, true);
-                Box(In(item, "Name"), 68, 6, cell - 68 - 66, 22); Write(In(item, "Name").GetComponent<TMP_Text>(), 16, TextAlignmentOptions.Left, false, Color.white);
-                Box(In(item, "Note"), 68, 27, cell - 68 - 66, 33); Write(In(item, "Note").GetComponent<TMP_Text>(), 12, TextAlignmentOptions.TopLeft, true, Soft); In(item, "Note").GetComponent<TMP_Text>().overflowMode = TextOverflowModes.Ellipsis;
-                Box(In(item, "Cost"), cell - 66, 0, 58, 64); Write(In(item, "Cost").GetComponent<TMP_Text>(), 17, TextAlignmentOptions.Right);
+                var item = (RectTransform)s.content.GetChild(i); Lines(item, true);
+                var note = In(item, "Note").GetComponent<TMP_Text>(); Write(note, 12, TextAlignmentOptions.TopLeft, true, Soft);
+                note.enableAutoSizing = false; note.overflowMode = TextOverflowModes.Overflow;
+                float lines = Mathf.Ceil(note.GetPreferredValues(note.text, wide, 0).y);
+                Box(note.rectTransform, 68, 27, wide, lines);
+                rows[i / columns] = Mathf.Max(rows[i / columns], 64, 27 + lines + 8);
+            }
+            foreach (float row in rows) all += row + gap;
+            r = Sheet(panel, "Build", 800, Mathf.Min(most, head + 6 + all));
+            v.gameObject.SetActive(false); if (turn) turn.gameObject.SetActive(false);
+            float w = ((RectTransform)panel.transform).sizeDelta.x;
+            Icon(wreck.GetComponent<Button>(), w - head * 2 - 22, head / 2, 26, 44); Icon(light.GetComponent<Button>(), w - head - 22, head / 2, 26, 44);
+            Grid(s, r, columns, 64, gap, Grey, rows);
+            for (int i = 0; i < s.content.childCount; i++)
+            {
+                var item = (RectTransform)s.content.GetChild(i); float row = rows[i / columns];
+                Middle_(In(item, "Icon"), 0, 0); Box(In(item, "Icon"), 4, (row - 56) / 2, 56, 56);
+                Box(In(item, "Name"), 68, 6, wide, 22); Write(In(item, "Name").GetComponent<TMP_Text>(), 16, TextAlignmentOptions.Left, false, Color.white);
+                Box(In(item, "Cost"), cell - 66, 0, 58, row); Write(In(item, "Cost").GetComponent<TMP_Text>(), 17, TextAlignmentOptions.Right);
             }
             return;
         }
