@@ -115,6 +115,8 @@ public class Stick : Graphic, IPointerDownHandler, IDragHandler, IPointerUpHandl
     public Rect part;
     public Vector2 rest;            // where the faint ring waits, in CSS pixels from the part's left (or right, if negative) and bottom
     public float radius = 52, dead = .14f;
+    /// How high the ring may go, in CSS pixels from the bottom, so it never runs under a button above it. A thumb that lands higher is pushing up.
+    public float ceiling = 9999;
     public Vector2 Value { get; private set; }
     public bool Held => finger != None;
     public bool Far { get; private set; }
@@ -150,7 +152,7 @@ public class Stick : Graphic, IPointerDownHandler, IDragHandler, IPointerUpHandl
     {
         if (finger != None) return;
         if (e.position.x < 20 * Web.Px || e.position.x > Screen.width - 20 * Web.Px) return;   // a phone's own swipe for going back starts here
-        finger = e.pointerId; from = now = e.position; Set();
+        finger = e.pointerId; from = now = e.position; Below(); Set();
         Web.Go();
     }
     public void OnDrag(PointerEventData e)
@@ -160,9 +162,10 @@ public class Stick : Graphic, IPointerDownHandler, IDragHandler, IPointerUpHandl
         // The base follows a thumb that wanders, so turning back is always one short move.
         float max = radius * Web.Px * 1.35f;
         var d = now - from;
-        if (d.magnitude > max) from = now - d.normalized * max;
+        if (d.magnitude > max) { from = now - d.normalized * max; Below(); }
         Set();
     }
+    void Below() => from.y = Mathf.Min(from.y, Web.Inset.w + ceiling * Web.Px);
     public void OnPointerUp(PointerEventData e) { if (e.pointerId == finger) Drop(); }
     protected override void OnDisable() { base.OnDisable(); Drop(); }
     void OnApplicationFocus(bool on) { if (!on) Drop(); }
@@ -185,7 +188,7 @@ public class Stick : Graphic, IPointerDownHandler, IDragHandler, IPointerUpHandl
         bool on = finger != None;
         Vector2 a = from + o, d = Vector2.ClampMagnitude(now - from, radius * px), b = a + d;
         byte line = (byte)(on ? 200 : 170), fill = (byte)(on ? 220 : 120);
-        Pads.Ring(vh, a, 0, radius * px, new Color32(0, 0, 0, (byte)(on ? 105 : 90)), s);
+        Pads.Ring(vh, a, 0, radius * px, new Color32(0, 0, 0, (byte)(Web.Waiting ? 175 : on ? 105 : 90)), s);   // darker while there's a word in it to read
         Pads.Ring(vh, a, (radius - 2) * px, radius * px, new Color32(255, 255, 255, line), s);
         if (!words || !Web.Waiting) Pads.Ring(vh, b, 0, 22 * px, new Color32(255, 255, 255, fill), s);   // until the first move its name is there instead
     }
@@ -242,7 +245,7 @@ public class Pad : Graphic, IPointerDownHandler, IPointerUpHandler
     {
         vh.Clear();
         float px = Web.Px, R = size / 2 * px, s = 1.2f * px;
-        Pads.Ring(vh, Vector2.zero, 0, R, new Color32(0, 0, 0, 130), s);   // dark enough to read the label on a white floor
+        Pads.Ring(vh, Vector2.zero, 0, R, new Color32(0, 0, 0, 175), s);   // dark enough to read the label on a white floor
         if (lit > 0) Pads.Ring(vh, Vector2.zero, 0, R, new Color32(255, 255, 255, (byte)(215 * lit)), s);
         float edge = (fill >= 0 ? 5 : 2) * px;
         Pads.Ring(vh, Vector2.zero, R - edge, R, new Color32(255, 255, 255, (byte)(fill >= 0 ? 70 : 190)), s);

@@ -306,6 +306,7 @@ public class UIController : MonoBehaviour
 
     private void OpenPanel(GameObject panelToOpen)
     {
+        if (Web.Touch) Layout.Instance.Tips.Hide();
         if (currentActivePanel != null)
         {
             currentActivePanel.SetActive(false);
@@ -335,6 +336,7 @@ public class UIController : MonoBehaviour
         {
             if (currentActivePanel != null) currentActivePanel.SetActive(false);
 
+            if (Web.Touch) Layout.Instance.Tips.Hide();
             buildPanel.SetActive(true);
             currentActivePanel = buildPanel;
 

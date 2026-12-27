@@ -330,7 +330,7 @@ public class Layout : MonoBehaviour
     Rect Sheet(GameObject panel, string name, float wide, float high)
     {
         float x, y, w, h;
-        if (tall) { w = W; h = Mathf.Min(high + B * 0, H - bar - foot - 48); x = 0; y = H - foot - h; }
+        if (tall) { w = W; h = Mathf.Min(high, H - bar - foot - 68); x = 0; y = H - foot - h; }
         else
         {
             w = Mathf.Min(wide, W - L - R - 16); h = Mathf.Min(high, H - bar - B - 12);
@@ -356,10 +356,14 @@ public class Layout : MonoBehaviour
         return new Rect(6, head, w - 12, h - head - 6);
     }
 
-    static void CloseAt(RectTransform shut, float w, float head)
+    /// Held sideways, a panel starts just under the page's own buttons, and the X up there closes the whole game. So the panel's X, and
+    /// anything else in its header, stands at the left end instead.
+    bool Aside => touch && !tall;
+
+    void CloseAt(RectTransform shut, float w, float head)
     {
         float s = head - 12;
-        Box(shut, w - s - 6, 6, s, s);
+        Box(shut, Aside ? 6 : w - s - 6, 6, s, s);
         shut.GetComponent<Image>().raycastPadding = Vector4.one * -8;
         PutText(shut.GetComponent<Button>(), 20);
         shut.SetAsLastSibling();
@@ -421,7 +425,7 @@ public class Layout : MonoBehaviour
         if (tall)
         {
             across = people ? 2 : 3;
-            float each = people ? (W - 12 - 4 * (across + 1)) / across * .8f : 112, d = 208;
+            float each = people ? (W - 12 - 4 * (across + 1)) / across * .8f : 112, d = 220;
             r = Sheet(panel, name, 0, 52 + 10 + d + Mathf.Max(1, (s.content.childCount + across - 1) / across) * (each + 4) + 4);
             list = new Rect(r.x, r.y, r.width, r.height - d - 4); side = new Rect(r.x, r.yMax - d, r.width, d);
         }
@@ -460,7 +464,7 @@ public class Layout : MonoBehaviour
             Box(name_, p * 2 + pic, top, w - pic - p * 3, 26); Write(name_.GetComponent<TMP_Text>(), 19, TextAlignmentOptions.Left);
             if (cost) { Box(cost, p * 2 + pic, top + 28, w - pic - p * 3, 20); Write(cost.GetComponent<TMP_Text>(), 15, TextAlignmentOptions.Left, false, Soft); }
             float end_ = e ? 104 : 0;
-            Box(words, p, p + pic + 8, w - p * 2, h - pic - 48 - p * 3 - 8); Write(words.GetComponent<TMP_Text>(), 14, TextAlignmentOptions.TopLeft, true, Soft);
+            Box(words, p, p + pic + 8, w - p * 2, h - pic - 48 - p * 3 - 8); Write(words.GetComponent<TMP_Text>(), 14, TextAlignmentOptions.TopLeft, true, Soft); words.GetComponent<TMP_Text>().fontSizeMin = 13;
             if (e) Box(e, p, h - 48 - p, end_ - 6, 48);
             Box(b, p + end_, h - 48 - p, w - p * 2 - end_, 48);
         }
@@ -501,9 +505,9 @@ public class Layout : MonoBehaviour
         if (!popup.gameObject.activeSelf) return;
         var size = ((RectTransform)panel.transform).sizeDelta;
         Box((RectTransform)popup, 0, 0, size.x, size.y);
-        var back = In(popup, "Panel"); Box(back, 0, 0, size.x, size.y); back.GetComponent<Image>().color = new Color(0, 0, 0, .96f);
+        var back = In(popup, "Panel"); Box(back, 0, 0, size.x, size.y); back.GetComponent<Image>().color = Color.black;
         float head = low ? 44 : 52;
-        var title = In(popup, "SelectTrainText"); Box(title, 16, 0, size.x - head - 24, head); Write(title.GetComponent<TMP_Text>(), low || tall ? 19 : 26, TextAlignmentOptions.Left);
+        var title = In(popup, "SelectTrainText"); Box(title, Aside ? head + 8 : 16, 0, size.x - head - 24, head); Write(title.GetComponent<TMP_Text>(), low || tall ? 19 : 26, TextAlignmentOptions.Left);
         CloseAt(In(popup, "CloseButton"), size.x, head);
         var at = new Rect(6, head, size.x - 12, size.y - head - 6);
         float cell = (at.width - 4 * (across + 1)) / across;
@@ -689,14 +693,14 @@ public class Layout : MonoBehaviour
             // Rows with the name, what it does and its price, since there's no pointing at a picture to find out.
             // Each is as tall as its description needs, and the panel no taller than the list.
             int columns = tall ? 1 : 2;
-            float head = low ? 44 : 52, gap = 4, most = tall ? 540 : low ? 400 : H;
+            float head = low ? 44 : 52, gap = 4, most = tall ? Mathf.Max(540, H * .7f) : low ? 400 : H;
             Rect r = Sheet(panel, "Build", 800, most);
             float cell = (r.width - gap * (columns + 1)) / columns, wide = cell - 68 - 66, all = gap;
             var rows = new float[(s.content.childCount + columns - 1) / columns];
             for (int i = 0; i < s.content.childCount; i++)
             {
                 var item = (RectTransform)s.content.GetChild(i); Lines(item, true);
-                var note = In(item, "Note").GetComponent<TMP_Text>(); Write(note, 12, TextAlignmentOptions.TopLeft, true, Soft);
+                var note = In(item, "Note").GetComponent<TMP_Text>(); Write(note, 13, TextAlignmentOptions.TopLeft, true, Soft);
                 note.enableAutoSizing = false; note.overflowMode = TextOverflowModes.Overflow;
                 float lines = Mathf.Ceil(note.GetPreferredValues(note.text, wide, 0).y);
                 Box(note.rectTransform, 68, 27, wide, lines);
@@ -706,7 +710,8 @@ public class Layout : MonoBehaviour
             r = Sheet(panel, "Build", 800, Mathf.Min(most, head + 6 + all));
             v.gameObject.SetActive(false); if (turn) turn.gameObject.SetActive(false);
             float w = ((RectTransform)panel.transform).sizeDelta.x;
-            Icon(wreck.GetComponent<Button>(), w - head * 2 - 22, head / 2, 26, 44); Icon(light.GetComponent<Button>(), w - head - 22, head / 2, 26, 44);
+            float tool = Aside ? head + 26 : w - head * 2 - 22;
+            Icon(wreck.GetComponent<Button>(), tool, head / 2, 26, 44); Icon(light.GetComponent<Button>(), tool + (Aside ? 44 : head), head / 2, 26, 44);
             Grid(s, r, columns, 64, gap, Grey, rows);
             for (int i = 0; i < s.content.childCount; i++)
             {
