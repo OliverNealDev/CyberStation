@@ -202,6 +202,8 @@ public class Pad : Graphic, IPointerDownHandler, IPointerUpHandler
     /// Went down this frame.
     public bool Down => frame == Time.frameCount;
     public Action Pressed;
+    /// Stays lit: the one that's chosen, out of a few side by side.
+    public bool On;
     /// How much of something the button spends is left, drawn round its edge. Below 0: nothing is drawn.
     public float Fill { get => fill; set { if (Mathf.Abs(fill - value) > .004f) { fill = value; SetVerticesDirty(); } } }
     public Color32 FillColour = new Color32(190, 90, 255, 255);
@@ -226,7 +228,7 @@ public class Pad : Graphic, IPointerDownHandler, IPointerUpHandler
         r.anchoredPosition = new Vector2(left ? i.x - at.x * px : -i.z - at.x * px, i.w + at.y * px);
         if (text) { text.fontSize = 14 * px; text.color = Color.Lerp(Color.white, new Color(.05f, .05f, .055f), lit); }
         if (drawnPx != px) { drawnPx = px; SetVerticesDirty(); }
-        float to = Held ? 1 : 0;
+        float to = Held || On ? 1 : 0;
         if (lit != to) { lit = Mathf.MoveTowards(lit, to, Time.unscaledDeltaTime * 12); SetVerticesDirty(); }
     }
 

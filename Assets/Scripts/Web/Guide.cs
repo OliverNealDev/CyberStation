@@ -49,7 +49,12 @@ public class Guide : MonoBehaviour
         tip.Hide();
     }
 
-    void At(string say, Button b) => tip.Show(say, (RectTransform)b.transform);
+    void At(string say, Button b)
+    {
+        // Under the button's name where it has one, unless the row is at the bottom and the label goes over it.
+        var word = b.transform.Find("Word") as RectTransform;
+        tip.Show(say, word && word.gameObject.activeSelf && word.position.y > Screen.height / 2 ? word : (RectTransform)b.transform);
+    }
 
     bool ShowAt(string say, Vector3 place, float room)
     {

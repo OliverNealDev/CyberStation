@@ -227,18 +227,47 @@ public class Layout : MonoBehaviour
         var tier = In(b, "ProgressionTopBarUI"); Fill(tier);
         float tx, ty, tw;
 
+        // Four arrows are the page's own full-screen button on a phone, so there it's a piece of floor with a plus.
+        arrows ??= ui.expansionMenuButton.image.sprite; tile ??= Resources.Load<Sprite>("ExpandTile");
+        ui.expansionMenuButton.image.sprite = touch && tile ? tile : arrows;
+        var shown = new List<Button>();
+        foreach (var x in left) if (x.gameObject.activeSelf) shown.Add(x);
+        int lefts = shown.Count;
+        foreach (var x in right) if (x.gameObject.activeSelf) shown.Add(x);
+        shown.Add(ui.settingsButton);
+        if (!touch) foreach (var x in shown) if (In(x, "Word")) In(x, "Word").gameObject.SetActive(false);
+
         if (tall)
         {
             Box(tabs, 0, H - foot, W, foot);
-            var all = new List<Button>();
-            foreach (var x in left) if (x.gameObject.activeSelf) all.Add(x);
-            foreach (var x in right) if (x.gameObject.activeSelf) all.Add(x);
-            all.Add(ui.settingsButton);
-            float step = Mathf.Min(64, (W - L - R - 8) / all.Count), from = L + (W - L - R - step * all.Count) / 2 + step / 2;
-            for (int n = 0; n < all.Count; n++) Icon(all[n], from + n * step, H - foot + 28, 26, Mathf.Min(step, 56));
+            if (touch)
+            {
+                var slots = Share(shown, W - L - R - 4, 26, out float size, out _);
+                float x = L + (W - L - R) / 2; foreach (float s in slots) x -= s / 2;
+                for (int n = 0; n < shown.Count; n++) { Named(shown[n], x + slots[n] / 2, H - foot, 56, slots[n], size); x += slots[n]; }
+            }
+            else
+            {
+                float step = Mathf.Min(64, (W - L - R - 8) / shown.Count), from = L + (W - L - R - step * shown.Count) / 2 + step / 2;
+                for (int n = 0; n < shown.Count; n++) Icon(shown[n], from + n * step, H - foot + 28, 26, Mathf.Min(step, 56));
+            }
             tx = L + 12; ty = mid - 22; tw = 92;
             float room = W - toolsWide - (tx + tw + 6);
             Box(money.rectTransform, tx + tw + 6, mid - 16, room, 32); Write(money, 21, TextAlignmentOptions.Center);
+        }
+        else if (touch)
+        {
+            // The money is in the middle, or as near it as the page's buttons allow.
+            float edge = Mathf.Max(toolsWide, R), half = 56, size, rights = 0, x; float[] slots;
+            for (; ; half -= 10) { slots = Share(shown, W - edge - L - 8 - half * 2, 18, out size, out bool fits); if (fits && size >= 10 || half <= 36) break; }
+            int last = slots.Length - 1; for (int n = lefts; n < last; n++) rights += slots[n];
+            float settings = W - edge - 4 - slots[last] / 2;
+            float middle = Mathf.Min(W / 2, settings - slots[last] / 2 - rights - half);
+            Box(money.rectTransform, middle - half, mid - 17, half * 2, 34); Write(money, 23, TextAlignmentOptions.Center);
+            x = middle - half; for (int n = lefts - 1; n >= 0; n--) { x -= slots[n]; Named(shown[n], x + slots[n] / 2, mid - 26, 52, slots[n], size); }
+            x = middle + half; for (int n = lefts; n < last; n++) { Named(shown[n], x + slots[n] / 2, mid - 26, 52, slots[n], size); x += slots[n]; }
+            Named(ui.settingsButton, settings, mid - 26, 52, slots[last], size);
+            tx = L + 14; ty = bar + 10; tw = low ? 110 : 150;
         }
         else
         {
@@ -262,7 +291,7 @@ public class Layout : MonoBehaviour
         slider.GetComponent<Slider>().interactable = false;
         Fill(In(slider, "Background")); Fill(In(slider, "Fill Area")); if (In(slider, "Handle Slide Area")) In(slider, "Handle Slide Area").gameObject.SetActive(false);
         var fill = In(slider, "Fill Area/Fill"); if (fill) { fill.sizeDelta = Vector2.zero; fill.anchoredPosition = Vector2.zero; }
-        Box(In(tier, "XPText"), tx, ty + line + (tall ? 13 : 17), tw, 16); Write(In(tier, "XPText").GetComponent<TMP_Text>(), tall ? 12 : low ? 13 : 15, TextAlignmentOptions.Left);
+        Box(In(tier, "XPText"), tx, ty + line + (tall ? 13 : 17), tw, 16); Write(In(tier, "XPText").GetComponent<TMP_Text>(), tall ? 13 : low ? 13 : 15, TextAlignmentOptions.Left);
         foreach (var g in tier.GetComponentsInChildren<Graphic>(true)) g.raycastTarget = false;
 
         var eye = In(b, "Image"); eye.gameObject.SetActive(!touch && !tall);
@@ -279,6 +308,43 @@ public class Layout : MonoBehaviour
 
         tier.gameObject.SetActive(!(low && AnyPanel));
         ui.PlaceBills(new Vector2(money.rectTransform.anchoredPosition.x + money.rectTransform.sizeDelta.x / 2, -bar - 6));
+    }
+
+    Sprite arrows, tile;
+
+    /// What a button is called: the words a mouse shows by pointing.
+    static string Called(Button b) => b.TryGetComponent(out HoverShowChild h) && h.childObject ? Text(h.childObject.transform)?.text ?? "" : "";
+
+    /// How much of a row each button gets. A name takes what it needs, so none is ever cut, and what's left over is shared out between them.
+    float[] Share(List<Button> all, float room, float most, out float size, out bool fits)
+    {
+        var font = ui.moneyText.font; var slots = new float[all.Count];
+        foreach (var (s, least) in new[] { (11f, 6f), (10.5f, 6f), (10f, 4f), (9.5f, 4f), (9f, 3f) })
+            for (float gap = most; gap >= least; gap -= .5f)
+            {
+                float sum = 0;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    float w = 0;
+                    foreach (char c in Called(all[i])) if (font.characterLookupTable.TryGetValue(c, out var letter)) w += letter.glyph.metrics.horizontalAdvance;
+                    slots[i] = Mathf.Max(w * s / font.faceInfo.pointSize + gap, Mathf.Min(29 + gap, 52)); sum += slots[i];
+                }
+                size = s; fits = true;
+                if (sum <= room) return slots;
+            }
+        size = 9; fits = false;
+        return slots;
+    }
+
+    /// A button with its name under it. All of its slot in the row can be pressed.
+    void Named(Button b, float x, float y, float high, float slot, float size)
+    {
+        const float icon = 24; float at = y + (high - 40) / 2;       // the icon, a little air, and the name
+        Box((RectTransform)b.transform, x - icon / 2, at, icon, icon);
+        b.image.preserveAspect = true;
+        b.image.raycastPadding = new Vector4((icon - slot) / 2, at + icon - y - high, (icon - slot) / 2, y - at);
+        var word = Line(b.transform, "Word", Called(b)); word.gameObject.SetActive(true);
+        Box(word.rectTransform, (icon - slot) / 2, icon + 2, slot, 14); Write(word, size, TextAlignmentOptions.Center, false, new Color(.88f, .88f, .88f));
     }
 
     static void Icon(Button b, float x, float y, float size, float reach)
@@ -700,7 +766,7 @@ public class Layout : MonoBehaviour
             for (int i = 0; i < s.content.childCount; i++)
             {
                 var item = (RectTransform)s.content.GetChild(i); Lines(item, true);
-                var note = In(item, "Note").GetComponent<TMP_Text>(); Write(note, 13, TextAlignmentOptions.TopLeft, true, Soft);
+                var note = In(item, "Note").GetComponent<TMP_Text>(); Write(note, tall ? 14 : 13, TextAlignmentOptions.TopLeft, true, Soft);
                 note.enableAutoSizing = false; note.overflowMode = TextOverflowModes.Overflow;
                 float lines = Mathf.Ceil(note.GetPreferredValues(note.text, wide, 0).y);
                 Box(note.rectTransform, 68, 27, wide, lines);
